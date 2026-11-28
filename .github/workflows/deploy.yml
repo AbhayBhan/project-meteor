@@ -27,16 +27,40 @@ jobs:
       - run: npm ci --prefix web --no-audit --no-fund
       - run: make check
 
-  # Deploys only from main in this repository, after checks pass. GitHub's OIDC token
-  # signs in as a managed identity whose only role is Virtual Machine Contributor on
-  # the demo VM, so GitHub stores no Azure secret. Run Command executes on the VM
-  # through the Azure agent, so deployment needs no inbound SSH.
+  # Builds every deployable image on GitHub's runner and pushes it to the public
+  # ghcr.io/abhaybhan/project-meteor package as <service>-<commit SHA>, so the small
+  # VM only pulls finished images. Targets are defined in docker-bake.hcl.
+  images:
+    name: Build images
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push
+        env:
+          TAG: ${{ github.sha }}
+        run: docker buildx bake --push
+
+  # Deploys only from main in this repository, after checks pass and images exist.
+  # GitHub's OIDC token signs in as a managed identity whose only role is Virtual
+  # Machine Contributor on the demo VM, so GitHub stores no Azure secret. Run Command
+  # executes on the VM through the Azure agent, so deployment needs no inbound SSH.
   deploy:
     name: Deploy to Azure
-    needs: check
+    needs: [check, images]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.AZURE_VM_NAME != ''
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 15
     concurrency:
       group: deploy-azure
       cancel-in-progress: false
@@ -50,7 +74,7 @@ jobs:
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
-      - name: Check out this commit on the VM and rebuild
+      - name: Check out this commit on the VM and pull its images
         env:
           RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
           VM_NAME: ${{ vars.AZURE_VM_NAME }}

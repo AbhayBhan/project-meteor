@@ -6,6 +6,11 @@
 # the administrator or viewer token. Event ingestion, Prometheus, Kafka, and
 # PostgreSQL remain on host loopback or the private Compose network.
 #
+# Application images are built by GitHub Actions (docker-bake.hcl) and pulled from
+# ghcr.io, so the VM never compiles code. deploy/azure/deploy.sh records the deployed
+# commit as METEOR_IMAGE_TAG in the host .env, which keeps manual compose commands on
+# the same images.
+#
 # Long-running services restart after a VM reboot. kafka-init is one-shot and has no
 # restart policy.
 
@@ -13,13 +18,25 @@ x-restart: &restart
   restart: unless-stopped
 
 services:
-  kafka: *restart
+  kafka:
+    <<: *restart
+    image: ${METEOR_IMAGE_REPO:-ghcr.io/abhaybhan/project-meteor}:kafka-${METEOR_IMAGE_TAG:?Run deploy/azure/deploy.sh to set METEOR_IMAGE_TAG}
+  api:
+    <<: *restart
+    image: ${METEOR_IMAGE_REPO:-ghcr.io/abhaybhan/project-meteor}:api-${METEOR_IMAGE_TAG:?Run deploy/azure/deploy.sh to set METEOR_IMAGE_TAG}
+  worker:
+    <<: *restart
+    image: ${METEOR_IMAGE_REPO:-ghcr.io/abhaybhan/project-meteor}:worker-${METEOR_IMAGE_TAG:?Run deploy/azure/deploy.sh to set METEOR_IMAGE_TAG}
+  delivery:
+    <<: *restart
+    image: ${METEOR_IMAGE_REPO:-ghcr.io/abhaybhan/project-meteor}:delivery-${METEOR_IMAGE_TAG:?Run deploy/azure/deploy.sh to set METEOR_IMAGE_TAG}
+  aggregation:
+    <<: *restart
+    image: ${METEOR_IMAGE_REPO:-ghcr.io/abhaybhan/project-meteor}:aggregation-${METEOR_IMAGE_TAG:?Run deploy/azure/deploy.sh to set METEOR_IMAGE_TAG}
+  web:
+    <<: *restart
+    image: ${METEOR_IMAGE_REPO:-ghcr.io/abhaybhan/project-meteor}:web-${METEOR_IMAGE_TAG:?Run deploy/azure/deploy.sh to set METEOR_IMAGE_TAG}
   postgres: *restart
-  api: *restart
-  worker: *restart
-  delivery: *restart
-  aggregation: *restart
-  web: *restart
   prometheus: *restart
   otel-collector: *restart
 
