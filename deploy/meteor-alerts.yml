@@ -1,0 +1,13 @@
+groups:
+  - name: project-meteor
+    rules:
+      - alert: MeteorAPIUnreachable
+        expr: up{job="project-meteor"} == 0
+        for: 30s
+        annotations:
+          summary: Project Meteor metrics endpoint is unreachable
+      - alert: MeteorDependencyUnavailable
+        expr: meteor_dependency_up == 0
+        for: 30s
+        annotations:
+          summary: 'Project Meteor dependency {{ $labels.service }} is unavailable'

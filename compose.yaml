@@ -1,0 +1,194 @@
+name: project-meteor
+
+x-input: &input
+  METEOR_KAFKA_BROKER: kafka:9092
+  METEOR_KAFKA_TOPIC: ${METEOR_KAFKA_TOPIC:-incoming-events}
+
+x-output: &output
+  METEOR_PROCESSED_TOPIC: ${METEOR_PROCESSED_TOPIC:-processed-events}
+  METEOR_FAILED_TOPIC: ${METEOR_FAILED_TOPIC:-failed-events}
+
+x-database: &database
+  METEOR_DATABASE_URL: postgres://meteor@postgres:5432/meteor?sslmode=disable
+  PGPASSWORD: ${METEOR_POSTGRES_PASSWORD:?Set METEOR_POSTGRES_PASSWORD in .env}
+
+x-aggregation: &aggregation
+  METEOR_AGGREGATION_TOPIC: ${METEOR_AGGREGATION_TOPIC:-aggregation-events}
+  METEOR_AGGREGATION_GROUP: ${METEOR_AGGREGATION_GROUP:-meteor-aggregation-v1}
+
+services:
+  kafka:
+    image: apache/kafka:4.1.2
+    environment:
+      CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
+      KAFKA_NODE_ID: '1'
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'false'
+      KAFKA_DEFAULT_REPLICATION_FACTOR: '1'
+      KAFKA_MIN_INSYNC_REPLICAS: '1'
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: '1'
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: '1'
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: '1'
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: '0'
+      KAFKA_LOG_RETENTION_HOURS: '24'
+      KAFKA_LOG_RETENTION_BYTES: '268435456'
+      KAFKA_LOG_SEGMENT_BYTES: '67108864'
+      KAFKA_HEAP_OPTS: -Xms256m -Xmx512m
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: [CMD, /opt/kafka/bin/kafka-topics.sh, --bootstrap-server, 'kafka:9092', --list]
+      interval: 30s
+      start_period: 30s
+      start_interval: 3s
+      timeout: 8s
+      retries: 5
+
+  kafka-init:
+    image: apache/kafka:4.1.2
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      <<: [*input, *output, *aggregation]
+      KAFKA_HOME: /opt/kafka
+      METEOR_AGGREGATION_PARTITIONS: ${METEOR_AGGREGATION_PARTITIONS:-3}
+    volumes:
+      - ./scripts/topics.sh:/opt/meteor/topics.sh:ro
+    entrypoint: [/bin/sh, /opt/meteor/topics.sh]
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: meteor
+      POSTGRES_USER: meteor
+      POSTGRES_PASSWORD: ${METEOR_POSTGRES_PASSWORD:?Set METEOR_POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD, pg_isready, -h, '127.0.0.1', -U, meteor, -d, meteor]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  api:
+    build:
+      context: .
+      dockerfile: deploy/engine.Dockerfile
+      target: api
+    environment:
+      <<: [*input, *output, *database, *aggregation]
+      METEOR_API_ADDR: 0.0.0.0:8080
+      METEOR_WORKER_HEALTH_ADDR: worker:8081
+      METEOR_DELIVERY_HEALTH_ADDR: delivery:8082
+      METEOR_AGGREGATION_HEALTH_ADDR: aggregation:8083
+      METEOR_PIPELINE_GROUP: ${METEOR_PIPELINE_GROUP:-meteor-pipeline-v1}
+      METEOR_DELIVERY_GROUP: ${METEOR_DELIVERY_GROUP:-meteor-delivery-v1}
+      METEOR_TENANT_ID: ${METEOR_TENANT_ID:-tenant_example}
+      METEOR_INGEST_TOKEN: ${METEOR_INGEST_TOKEN:?Set METEOR_INGEST_TOKEN in .env}
+      METEOR_ADMIN_TOKEN: ${METEOR_ADMIN_TOKEN:?Set METEOR_ADMIN_TOKEN in .env}
+      METEOR_VIEWER_TOKEN: ${METEOR_VIEWER_TOKEN:-}
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+    ports:
+      - 127.0.0.1:${METEOR_DOCKER_API_PORT:-8080}:8080
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, 'http://127.0.0.1:8080/api/v1/health/ready']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  worker:
+    restart: on-failure
+    stop_grace_period: 20s
+    build:
+      context: .
+      dockerfile: deploy/engine.Dockerfile
+      target: worker
+    environment:
+      <<: [*input, *output, *aggregation]
+      METEOR_WORKER_ADDR: 0.0.0.0:8081
+      METEOR_PIPELINE_GROUP: ${METEOR_PIPELINE_GROUP:-meteor-pipeline-v1}
+      METEOR_PIPELINE_TRANSACTIONAL_ID: ${METEOR_PIPELINE_TRANSACTIONAL_ID:-meteor-pipeline-worker-1}
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, 'http://127.0.0.1:8081/api/v1/health/ready']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  delivery:
+    restart: on-failure
+    stop_grace_period: 20s
+    build:
+      context: .
+      dockerfile: deploy/engine.Dockerfile
+      target: delivery
+    env_file:
+      - path: ./.delivery.env
+        required: false
+    environment:
+      <<: [*input, *output, *database]
+      METEOR_DELIVERY_ADDR: 0.0.0.0:8082
+      METEOR_DELIVERY_GROUP: ${METEOR_DELIVERY_GROUP:-meteor-delivery-v1}
+      METEOR_DELIVERY_HTTP_HOSTS: ${METEOR_DELIVERY_HTTP_HOSTS:-}
+      METEOR_DELIVERY_ENABLE_LAMBDA: ${METEOR_DELIVERY_ENABLE_LAMBDA:-false}
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, 'http://127.0.0.1:8082/api/v1/health/ready']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  aggregation:
+    restart: on-failure
+    stop_grace_period: 20s
+    build:
+      context: .
+      dockerfile: deploy/engine.Dockerfile
+      target: aggregation
+    environment:
+      <<: [*input, *database, *aggregation]
+      METEOR_AGGREGATION_ADDR: 0.0.0.0:8083
+      METEOR_AGGREGATION_CHECKPOINT: ${METEOR_AGGREGATION_CHECKPOINT:-10s}
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, 'http://127.0.0.1:8083/api/v1/health/ready']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  web:
+    build:
+      context: .
+      dockerfile: deploy/web.Dockerfile
+    depends_on:
+      api:
+        condition: service_started
+    ports:
+      - 127.0.0.1:${METEOR_DOCKER_WEB_PORT:-5173}:80
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, 'http://127.0.0.1/']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+volumes:
+  kafka-data:
+  postgres-data:

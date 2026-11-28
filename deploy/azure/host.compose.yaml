@@ -1,0 +1,44 @@
+# Azure demo host overlay. Use with compose.yaml and deploy/observability.compose.yaml.
+#
+# Caddy is the only public listener. It obtains a Let's Encrypt certificate for
+# METEOR_PUBLIC_HOST and forwards to the dashboard's Nginx, which serves the React
+# app and proxies only /api/v1/health/ and /api/v1/admin/. Admin routes still require
+# the administrator or viewer token. Event ingestion, Prometheus, Kafka, and
+# PostgreSQL remain on host loopback or the private Compose network.
+#
+# Long-running services restart after a VM reboot. kafka-init is one-shot and has no
+# restart policy.
+
+x-restart: &restart
+  restart: unless-stopped
+
+services:
+  kafka: *restart
+  postgres: *restart
+  api: *restart
+  worker: *restart
+  delivery: *restart
+  aggregation: *restart
+  web: *restart
+  prometheus: *restart
+  otel-collector: *restart
+
+  caddy:
+    image: caddy:2.10.2-alpine
+    restart: unless-stopped
+    depends_on:
+      web:
+        condition: service_healthy
+    environment:
+      METEOR_PUBLIC_HOST: ${METEOR_PUBLIC_HOST:?Set METEOR_PUBLIC_HOST in .env}
+    ports:
+      - 80:80
+      - 443:443
+    volumes:
+      - ./deploy/azure/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  caddy-data:
+  caddy-config:

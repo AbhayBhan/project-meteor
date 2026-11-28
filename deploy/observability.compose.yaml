@@ -1,0 +1,31 @@
+x-otlp: &otlp
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+  METEOR_TRACE_SAMPLE_RATE: ${METEOR_TRACE_SAMPLE_RATE:-1.0}
+
+services:
+  api:
+    environment: *otlp
+  worker:
+    environment: *otlp
+  delivery:
+    environment: *otlp
+  aggregation:
+    environment: *otlp
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    ports:
+      - 127.0.0.1:${METEOR_PROMETHEUS_PORT:-9090}:9090
+    volumes:
+      - ./deploy/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./deploy/meteor-alerts.yml:/etc/prometheus/meteor-alerts.yml:ro
+      - prometheus-data:/prometheus
+    command: [--config.file=/etc/prometheus/prometheus.yml, --storage.tsdb.path=/prometheus, --storage.tsdb.retention.time=7d, --storage.tsdb.retention.size=1GB]
+
+  otel-collector:
+    image: otel/opentelemetry-collector:0.145.0
+    volumes:
+      - ./deploy/otel-collector.yml:/etc/otelcol/config.yaml:ro
+
+volumes:
+  prometheus-data:

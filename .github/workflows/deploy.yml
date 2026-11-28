@@ -1,0 +1,65 @@
+name: Check and deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: make check
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --prefix web --no-audit --no-fund
+      - run: make check
+
+  # Deploys only from main in this repository, after checks pass. GitHub's OIDC token
+  # signs in as a managed identity whose only role is Virtual Machine Contributor on
+  # the demo VM, so GitHub stores no Azure secret. Run Command executes on the VM
+  # through the Azure agent, so deployment needs no inbound SSH.
+  deploy:
+    name: Deploy to Azure
+    needs: check
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.AZURE_VM_NAME != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    concurrency:
+      group: deploy-azure
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Check out this commit on the VM and rebuild
+        env:
+          RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+          VM_NAME: ${{ vars.AZURE_VM_NAME }}
+        run: |
+          set -euo pipefail
+          script="runuser -l azureuser -c 'cd ~/project_meteor && git fetch --quiet --prune origin && git checkout --quiet --force --detach $GITHUB_SHA && sh deploy/azure/deploy.sh' 2>&1"
+          out=$(az vm run-command invoke \
+            --resource-group "$RESOURCE_GROUP" --name "$VM_NAME" \
+            --command-id RunShellScript --scripts "$script" \
+            --query 'value[0].message' --output tsv)
+          printf '%s\n' "$out"
+          grep -q "DEPLOY_OK $GITHUB_SHA" <<<"$out"

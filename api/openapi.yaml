@@ -1,0 +1,429 @@
+openapi: 3.1.0
+info:
+  title: Project Meteor local API
+  version: 0.5.0
+servers:
+  - url: http://127.0.0.1:8080
+paths:
+  /api/v1/events:
+    post:
+      summary: Accept a single event into Kafka
+      operationId: ingestEvent
+      description: The request limit is 65536 bytes. Retry ambiguous failures with the same event ID.
+      security:
+        - localBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Event'
+      responses:
+        '202':
+          description: Kafka acknowledged the record.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [event_id, accepted_at]
+                properties:
+                  event_id: {type: string, format: uuid}
+                  accepted_at: {type: string, format: date-time}
+        '400':
+          description: invalid_json
+          $ref: '#/components/responses/Error'
+        '401':
+          description: unauthorized
+          $ref: '#/components/responses/Error'
+        '403':
+          description: tenant_mismatch
+          $ref: '#/components/responses/Error'
+        '413':
+          description: body_too_large
+          $ref: '#/components/responses/Error'
+        '415':
+          description: unsupported_media_type
+          $ref: '#/components/responses/Error'
+        '422':
+          description: invalid_envelope, unknown_event_type, unknown_schema_version, pipeline_unavailable, or invalid_payload
+          $ref: '#/components/responses/Error'
+        '429':
+          description: busy
+          $ref: '#/components/responses/Error'
+        '503':
+          description: kafka_unavailable or catalog_unavailable
+          $ref: '#/components/responses/Error'
+  /api/v1/health/live:
+    get:
+      summary: Check API process liveness
+      responses:
+        '200': {$ref: '#/components/responses/Health'}
+  /api/v1/health/ready:
+    get:
+      summary: Check whether the PostgreSQL catalog and Kafka input topic are reachable
+      responses:
+        '200': {$ref: '#/components/responses/Health'}
+        '503': {$ref: '#/components/responses/Health'}
+  /api/v1/health/services:
+    get:
+      summary: Check the API, Kafka input topic, worker assignment, and PostgreSQL
+      responses:
+        '200':
+          description: Current probe results, including unavailable components.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [checked_at, services]
+                properties:
+                  checked_at: {type: string, format: date-time}
+                  services:
+                    type: object
+                    required: [api, kafka, worker, postgres]
+                    properties:
+                      api: {$ref: '#/components/schemas/HealthStatus'}
+                      kafka: {$ref: '#/components/schemas/HealthStatus'}
+                      worker: {$ref: '#/components/schemas/HealthStatus'}
+                      postgres: {$ref: '#/components/schemas/HealthStatus'}
+                      delivery: {$ref: '#/components/schemas/HealthStatus'}
+                      aggregation: {$ref: '#/components/schemas/HealthStatus'}
+  /api/v1/health/stream:
+    get:
+      summary: Stream rate-limited service and activity snapshots
+      responses:
+        '200':
+          description: Server-sent health and activity updates every two seconds
+          content:
+            text/event-stream:
+              schema: {type: string}
+  /api/v1/admin/access:
+    get:
+      summary: Read the current configuration credential role
+      security: [{adminBearer: []}]
+      responses:
+        '200':
+          description: Administrator or viewer
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  role: {enum: [administrator, viewer]}
+  /api/v1/admin/tenants:
+    get:
+      summary: List up to 100 tenants
+      security: [{adminBearer: []}]
+      responses:
+        '200':
+          description: Tenant identifiers
+          content:
+            application/json:
+              schema: {type: array, items: {type: string}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/admin/tenants/{tenant}:
+    parameters: [{$ref: '#/components/parameters/Tenant'}]
+    put:
+      summary: Register a tenant identifier
+      security: [{adminBearer: []}]
+      responses:
+        '204': {description: Tenant exists}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/admin/tenants/{tenant}/schemas:
+    parameters: [{$ref: '#/components/parameters/Tenant'}]
+    get:
+      summary: List up to 100 registered schemas
+      security: [{adminBearer: []}]
+      responses:
+        '200':
+          description: Registered schemas
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/SchemaRegistration'}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      summary: Register an immutable event schema version
+      security: [{adminBearer: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SchemaRegistration'}
+      responses:
+        '201':
+          description: Registered schema
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SchemaRegistration'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/admin/tenants/{tenant}/pipelines:
+    parameters: [{$ref: '#/components/parameters/Tenant'}]
+    get:
+      summary: List up to 100 pipelines
+      security: [{adminBearer: []}]
+      responses:
+        '200':
+          description: Pipeline drafts and active version metadata
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/Pipeline'}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/admin/tenants/{tenant}/pipelines/{pipeline}:
+    parameters: [{$ref: '#/components/parameters/Tenant'}, {$ref: '#/components/parameters/Pipeline'}]
+    get:
+      summary: Read a pipeline draft and active version metadata
+      security: [{adminBearer: []}]
+      responses:
+        '200':
+          description: Pipeline
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Pipeline'}
+        default: {$ref: '#/components/responses/Error'}
+    put:
+      summary: Create or replace a pipeline draft
+      security: [{adminBearer: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Draft'}
+      responses:
+        '204': {description: Draft saved}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      summary: Delete a pipeline that has never been published
+      security: [{adminBearer: []}]
+      responses:
+        '204': {description: Draft deleted}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/admin/tenants/{tenant}/pipelines/{pipeline}/publish:
+    parameters: [{$ref: '#/components/parameters/Tenant'}, {$ref: '#/components/parameters/Pipeline'}]
+    post:
+      summary: Publish the current draft as a new immutable active version
+      security: [{adminBearer: []}]
+      responses:
+        '201':
+          description: Published version
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [version]
+                properties:
+                  version: {type: integer, minimum: 1}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/admin/tenants/{tenant}/pipelines/{pipeline}/pause:
+    parameters: [{$ref: '#/components/parameters/Tenant'}, {$ref: '#/components/parameters/Pipeline'}]
+    post:
+      summary: Pause admission to the published pipeline
+      security: [{adminBearer: []}]
+      responses:
+        '204': {description: Pipeline paused}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/admin/tenants/{tenant}/pipelines/{pipeline}/resume:
+    parameters: [{$ref: '#/components/parameters/Tenant'}, {$ref: '#/components/parameters/Pipeline'}]
+    post:
+      summary: Resume admission to the published pipeline
+      security: [{adminBearer: []}]
+      responses:
+        '204': {description: Pipeline resumed}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/admin/tenants/{tenant}/pipelines/{pipeline}/versions/{version}:
+    parameters:
+      - $ref: '#/components/parameters/Tenant'
+      - $ref: '#/components/parameters/Pipeline'
+      - {name: version, in: path, required: true, schema: {type: integer, minimum: 1}}
+    get:
+      summary: Read an immutable published program
+      security: [{adminBearer: []}]
+      responses:
+        '200':
+          description: Published program
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Program'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/admin/tenants/{tenant}/destinations:
+    parameters: [{$ref: '#/components/parameters/Tenant'}]
+    get:
+      summary: List current tenant destination revisions
+      security: [{adminBearer: []}]
+      responses:
+        '200': {description: Destination list}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/admin/tenants/{tenant}/destinations/{route}:
+    parameters:
+      - $ref: '#/components/parameters/Tenant'
+      - {name: route, in: path, required: true, schema: {$ref: '#/components/schemas/CatalogID'}}
+    put:
+      summary: Register a destination revision with the administrator credential
+      security: [{adminBearer: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DestinationSettings'}
+      responses:
+        '200': {description: Saved destination revision}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/admin/tenants/{tenant}/deliveries:
+    parameters: [{$ref: '#/components/parameters/Tenant'}]
+    get:
+      summary: List tenant delivery outcomes
+      security: [{adminBearer: []}]
+      parameters:
+        - {name: event_id, in: query, schema: {type: string, format: uuid}}
+      responses:
+        '200': {description: Latest delivery statuses}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/admin/tenants/{tenant}/aggregates:
+    parameters: [{$ref: '#/components/parameters/Tenant'}]
+    get:
+      summary: Read recent tenant aggregate windows
+      security: [{adminBearer: []}]
+      parameters:
+        - {name: pipeline, in: query, schema: {$ref: '#/components/schemas/CatalogID'}}
+      responses:
+        '200': {description: Aggregate results and finality}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/admin/tenants/{tenant}/events/{event}:
+    parameters: [{$ref: '#/components/parameters/Tenant'}, {$ref: '#/components/parameters/EventID'}]
+    get:
+      summary: Inspect indexed outcomes and delivery statuses for an event
+      security: [{adminBearer: []}]
+      responses:
+        '200': {description: Event history with outcomes and deliveries}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/admin/tenants/{tenant}/failures:
+    parameters: [{$ref: '#/components/parameters/Tenant'}]
+    get:
+      summary: Read recent tenant processing failures
+      security: [{adminBearer: []}]
+      responses:
+        '200': {description: Sanitized failure metadata}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/admin/tenants/{tenant}/failures/{event}/replay:
+    parameters: [{$ref: '#/components/parameters/Tenant'}, {$ref: '#/components/parameters/EventID'}]
+    post:
+      summary: Replay an eligible retained input with the administrator credential
+      security: [{adminBearer: []}]
+      responses:
+        '202': {description: Kafka acknowledged the original bound record again}
+        default: {$ref: '#/components/responses/Error'}
+components:
+  securitySchemes:
+    localBearer: {type: http, scheme: bearer}
+    adminBearer: {type: http, scheme: bearer, description: Administrator credential or read-only viewer credential.}
+  parameters:
+    Tenant: {name: tenant, in: path, required: true, schema: {$ref: '#/components/schemas/CatalogID'}}
+    Pipeline: {name: pipeline, in: path, required: true, schema: {$ref: '#/components/schemas/CatalogID'}}
+    EventID: {name: event, in: path, required: true, schema: {type: string, format: uuid}}
+  responses:
+    Error:
+      description: Request rejected or acceptance could not be confirmed.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [code, message]
+            properties:
+              code: {type: string}
+              message: {type: string}
+    Health:
+      description: Probe result.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [status]
+            properties:
+              status: {$ref: '#/components/schemas/HealthStatus'}
+  schemas:
+    Event:
+      type: object
+      additionalProperties: false
+      required: [event_id, event_type, schema_version, event_time, payload]
+      properties:
+        event_id: {type: string, format: uuid}
+        tenant_id: {type: string, description: Must match the authenticated tenant if supplied.}
+        event_type: {$ref: '#/components/schemas/CatalogID'}
+        schema_version: {type: integer, minimum: 1, maximum: 2147483647}
+        event_time:
+          type: string
+          format: date-time
+          description: From seven days in the past through five minutes in the future.
+        correlation_id: {type: string, maxLength: 128}
+        payload:
+          description: Validated against the registered schema for this tenant, event type, and version.
+    HealthStatus:
+      type: string
+      enum: [healthy, unavailable]
+    CatalogID:
+      type: string
+      pattern: '^[a-z0-9][a-z0-9_.-]{0,63}$'
+    SchemaRegistration:
+      type: object
+      required: [event_type, version, schema]
+      additionalProperties: false
+      properties:
+        event_type: {$ref: '#/components/schemas/CatalogID'}
+        version: {type: integer, minimum: 1, maximum: 2147483647}
+        schema: {type: [object, boolean], description: Self-contained JSON Schema}
+    Draft:
+      type: object
+      required: [event_type, schema_version, program]
+      properties:
+        event_type: {$ref: '#/components/schemas/CatalogID'}
+        schema_version: {type: integer, minimum: 1, maximum: 2147483647}
+        program: {$ref: '#/components/schemas/Program'}
+    Pipeline:
+      allOf:
+        - $ref: '#/components/schemas/Draft'
+        - type: object
+          required: [id, active_version, paused]
+          properties:
+            id: {$ref: '#/components/schemas/CatalogID'}
+            active_version: {type: [integer, 'null'], minimum: 1}
+            paused: {type: boolean}
+    Program:
+      type: object
+      additionalProperties: false
+      required: [routes]
+      anyOf:
+        - properties: {routes: {minItems: 1}}
+        - required: [aggregate]
+      properties:
+        filter:
+          type: object
+          additionalProperties: false
+          required: [field, equals]
+          properties:
+            field: {$ref: '#/components/schemas/CatalogID'}
+            equals: {type: string, maxLength: 1024}
+        map:
+          type: object
+          maxProperties: 32
+          propertyNames: {$ref: '#/components/schemas/CatalogID'}
+          additionalProperties: {$ref: '#/components/schemas/CatalogID'}
+        routes: {type: array, items: {$ref: '#/components/schemas/CatalogID'}, uniqueItems: true, maxItems: 16}
+        aggregate:
+          type: object
+          additionalProperties: false
+          required: [key_field]
+          properties:
+            key_field: {$ref: '#/components/schemas/CatalogID'}
+            value_field: {$ref: '#/components/schemas/CatalogID'}
+            lateness_seconds: {type: integer, minimum: 0, maximum: 3600}
+    DestinationSettings:
+      type: object
+      required: [kind]
+      properties:
+        kind: {enum: [https, lambda]}
+        disabled: {type: boolean}
+        url: {type: string, format: uri}
+        method: {enum: [POST, PUT]}
+        signing_key_env: {type: string}
+        function_arn: {type: string}
+        invocation_mode: {enum: [Event, RequestResponse]}
+        timeout_seconds: {type: integer, minimum: 1, maximum: 10}
+        max_attempts: {type: integer, minimum: 1, maximum: 10}

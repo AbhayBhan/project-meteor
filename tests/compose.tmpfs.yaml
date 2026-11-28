@@ -1,0 +1,26 @@
+# Use a unique COMPOSE_PROJECT_NAME and free HTTP ports with this override.
+services:
+  kafka:
+    volumes: !reset []
+    tmpfs:
+      - /var/lib/kafka/data:mode=1777
+  postgres:
+    volumes: !reset []
+    tmpfs:
+      - /var/lib/postgresql/data:mode=1777
+  api:
+    image: project-meteor-api:latest
+    pull_policy: never
+  worker:
+    image: project-meteor-worker:latest
+    pull_policy: never
+  delivery:
+    image: project-meteor-delivery:latest
+    pull_policy: never
+  aggregation:
+    image: project-meteor-aggregation:latest
+    pull_policy: never
+  web:
+    image: project-meteor-web:latest
+    pull_policy: never
+volumes: !reset {}
