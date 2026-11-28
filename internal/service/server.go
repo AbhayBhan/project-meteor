@@ -1,48 +1,21 @@
-package local
+// Package service manages the process and HTTP server lifecycle of each engine role.
+package service
 
 import (
 	"context"
 	"errors"
 	"net/http"
-	"os"
 	"time"
-
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"projectmeteor/internal/health"
 )
 
-func Env(name, fallback string) string {
-	if value := os.Getenv(name); value != "" {
-		return value
-	}
-	return fallback
-}
-
-func Input() (broker, topic string) {
-	return Env("METEOR_KAFKA_BROKER", "127.0.0.1:9092"), Env("METEOR_KAFKA_TOPIC", "incoming-events")
-}
-
-func WorkerAddr() string {
-	return Env("METEOR_WORKER_ADDR", "127.0.0.1:8081")
-}
-
-func AggregationGroup() string { return Env("METEOR_AGGREGATION_GROUP", "meteor-aggregation-v1") }
-
-func Database(ctx context.Context) (*pgxpool.Pool, error) {
-	const defaultURL = "postgres://meteor@127.0.0.1:15432/meteor?sslmode=disable"
-	db, err := pgxpool.New(ctx, Env("METEOR_DATABASE_URL", defaultURL))
-	if err != nil {
-		return nil, errors.New("invalid PostgreSQL configuration")
-	}
-	return db, nil
-}
-
+// ServeWorker shuts down both the worker and its readiness server when either exits.
 func ServeWorker(ctx context.Context, addr string, ready health.Probe, run func(context.Context) error) error {
 	ctx, cancel := context.WithCancel(ctx)
-	done := make(chan error, 1)
+	workerStopped := make(chan error, 1)
 	go func() {
-		done <- run(ctx)
+		workerStopped <- run(ctx)
 		cancel()
 	}()
 	mux := http.NewServeMux()
@@ -50,7 +23,7 @@ func ServeWorker(ctx context.Context, addr string, ready health.Probe, run func(
 	mux.HandleFunc("GET /api/v1/health/ready", health.Endpoint(ready))
 	err := Serve(ctx, addr, mux)
 	cancel()
-	return errors.Join(err, <-done)
+	return errors.Join(err, <-workerStopped)
 }
 
 func Serve(ctx context.Context, addr string, handler http.Handler) error {

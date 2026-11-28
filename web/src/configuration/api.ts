@@ -36,10 +36,10 @@ export async function adminRequest<T>(token: string, path: string, options: Requ
     }
     throw new Error(`The configuration API returned HTTP ${response.status}.`);
   }
-  return response.status === 204 ? undefined as T : response.json();
+  return response.status === 204 ? (undefined as T) : response.json();
 }
 
-export const catalogID = /^[a-z0-9][a-z0-9_.-]{0,63}$/;
+export const catalogIDPattern = /^[a-z0-9][a-z0-9_.-]{0,63}$/;
 
 export function schemaKey(entry: Pick<SchemaEntry, 'event_type' | 'version'>) {
   return `${entry.event_type}:${entry.version}`;

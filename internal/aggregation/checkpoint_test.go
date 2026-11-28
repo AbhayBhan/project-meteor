@@ -60,7 +60,7 @@ func TestCheckpointRecovery(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer tx.Rollback(ctx)
-			if err := store.apply(ctx, tx, owners, []Record{first}); err != nil {
+			if err := store.applyInTransaction(ctx, tx, owners, []Record{first}); err != nil {
 				t.Fatal(err)
 			}
 		} else if err := store.Apply(ctx, owners, []Record{second}); err != nil {
@@ -99,7 +99,7 @@ func TestCheckpointRecovery(t *testing.T) {
 
 	killAfterStage("before")
 	owners := claim()
-	if owners[0].Next != -1 {
+	if owners[0].NextOffset != -1 {
 		t.Fatalf("uncommitted checkpoint survived process death: %+v", owners[0])
 	}
 	windows, err := store.Windows(ctx, group, "payments")
@@ -112,7 +112,7 @@ func TestCheckpointRecovery(t *testing.T) {
 
 	killAfterStage("after")
 	replacement := claim()
-	if replacement[0].Next != 2 || replacement[0].Epoch <= owners[0].Epoch {
+	if replacement[0].NextOffset != 2 || replacement[0].Epoch <= owners[0].Epoch {
 		t.Fatalf("replacement did not restore committed progress and new epoch: %+v", replacement[0])
 	}
 	if err := store.Apply(ctx, owners, []Record{makeRecord(2, "c", 21, "1000")}); !errors.Is(err, ErrFenced) {

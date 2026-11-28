@@ -14,7 +14,7 @@ import (
 
 var ErrReplayUnavailable = errors.New("original event is unavailable or has no published binding")
 
-func (i Input) Replay(ctx context.Context, broker string, source pipeline.Source, tenant, id string) error {
+func (i TopicClient) Replay(ctx context.Context, broker string, source pipeline.Source, tenant, id string) error {
 	if source.Topic != i.Topic || source.Partition < 0 || source.Offset < 0 {
 		return ErrReplayUnavailable
 	}

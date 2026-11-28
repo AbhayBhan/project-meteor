@@ -17,7 +17,7 @@ import (
 )
 
 type Consumer struct {
-	Input  kafka.Input
+	Input  kafka.TopicClient
 	store  Store
 	mu     sync.Mutex
 	owners map[int32]Owner
@@ -46,10 +46,10 @@ func NewConsumer(broker string, store Store, logger *slog.Logger) (*Consumer, er
 			}
 			for partition, owner := range owners {
 				partitions[partition] = kgo.NoResetOffset().AtStart()
-				if owner.Next >= 0 {
-					partitions[partition] = kgo.NoResetOffset().At(owner.Next)
+				if owner.NextOffset >= 0 {
+					partitions[partition] = kgo.NoResetOffset().At(owner.NextOffset)
 				}
-				logger.Info("aggregation partition assigned", "partition", partition, "epoch", owner.Epoch, "next_offset", owner.Next)
+				logger.Info("aggregation partition assigned", "partition", partition, "epoch", owner.Epoch, "next_offset", owner.NextOffset)
 			}
 			c.mu.Lock()
 			c.owners = owners

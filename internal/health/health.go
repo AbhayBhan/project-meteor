@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"net/http"
 	"time"
+
+	"projectmeteor/internal/httpapi"
 )
 
 const (
@@ -24,7 +26,7 @@ func Endpoint(probe Probe) http.HandlerFunc {
 		if probe != nil && probe(ctx) != nil {
 			status, code = unavailable, http.StatusServiceUnavailable
 		}
-		respond(w, code, map[string]string{"status": status})
+		httpapi.WriteJSON(w, code, map[string]string{"status": status})
 	}
 }
 
@@ -48,11 +50,4 @@ func WorkerProbe(addr string) Probe {
 		}
 		return nil
 	}
-}
-
-func respond(w http.ResponseWriter, code int, body any) {
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(code)
-	_ = json.NewEncoder(w).Encode(body)
 }

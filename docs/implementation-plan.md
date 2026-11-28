@@ -1,13 +1,12 @@
-# BUILD_HANDOFF.md
+# Project Meteor V1 implementation plan
 
-# Architecture V1 — Configurable High-Volume Event-Processing Platform
+Architecture for a configurable high-volume event-processing platform.
 
 **Prepared:** 2026-11-28  
 **Audience:** Codex or another AI coding agent working in this repository  
-**Status:** Implementation handoff for a proposed V1 architecture. Not a performance certification or final production security review.  
-**Related materials:** `HANDOFF.md` (project history and original requirements); `single_ec2_event_processing_architecture.png` (conceptual visual, NOT an authoritative wiring diagram).
+**Status:** V1 implementation contract and acceptance criteria. Production performance and security require separate verification.
 
-> **Codex: read this entire document before editing code.** Use it as the primary implementation brief. The original `HANDOFF.md` explains the design conversation and user preferences. Where the conceptual diagram conflicts with precise flows below, **this written document takes precedence**. Build iteratively; never represent unimplemented features as completed.
+> **Codex: read this entire document before editing code.** Use it as the primary implementation brief. **This written plan takes precedence** over conceptual diagrams. Build iteratively and report which features are complete.
 
 ---
 
@@ -401,8 +400,6 @@ Adapt to existing code; do not overwrite established project files without revie
 
 ```text
 .
-├── BUILD_HANDOFF.md
-├── HANDOFF.md
 ├── README.md
 ├── Makefile
 ├── .env.example                    # NEVER real secrets
@@ -443,6 +440,7 @@ Adapt to existing code; do not overwrite established project files without revie
 │   └── e2e/
 └── docs/
     ├── architecture.md
+    ├── implementation-plan.md
     ├── decisions/                    # ADRs
     ├── runbooks/
     ├── security.md
@@ -552,7 +550,7 @@ Functional and failure tests should cover at minimum:
 
 ### How to work
 
-1. **Start by inspecting the repository and this handoff; do not invent existing files, APIs, AWS resources or achievements.**
+1. **Inspect the repository and this plan first. Verify existing files, APIs, AWS resources, and completed work before reporting them.**
 2. Present a short phase plan and the first small executable slice. Then implement that slice. User gave broad authorization for design choices, but **not** an instruction to deploy or spend money without confirmation.
 3. Document design decisions and assumptions in ADRs (`docs/decisions/`) with alternatives, rationale, trade-offs, and consequences.
 4. Favor the simplest implementation satisfying the current acceptance criteria; protect clean boundaries for later scale-out.
@@ -563,9 +561,9 @@ Functional and failure tests should cover at minimum:
 9. Never commit `.env`, credentials, SSH keys, AWS session tokens, or real customer data. Do not perform destructive infra/data operations without explicit approval.
 10. If AWS access is eventually provided, inspect/read-only first, describe intended mutations and estimated resources/costs, obtain approval for deployment, and use least-privilege roles.
 
-### Recommended first Codex prompt
+### Original Phase 0 and Phase 1 prompt
 
-> Read `BUILD_HANDOFF.md` and `HANDOFF.md` completely. Treat `BUILD_HANDOFF.md` as the implementation contract and the architecture image as illustrative. First inspect the repository, identify any existing code, and give a concise Phase 0/Phase 1 implementation plan with the choices you intend to make. Then implement only the minimal runnable local backbone: Docker Compose with single-node Kafka KRaft and PostgreSQL, Go ingestion API with event envelope validation and Kafka-acknowledged acceptance, a worker that reads events, basic health endpoints, and a minimal React dashboard showing *real* service health. Add tests, `.env.example`, a README with exact run commands, and an ADR documenting single-host durability limitations. Do not connect to AWS, deploy, promise throughput, or build the entire product in one pass. Explain every offset/durability decision and show actual test results.
+> Read `docs/implementation-plan.md` completely and use it as the implementation contract. First inspect the repository, identify any existing code, and give a concise Phase 0/Phase 1 implementation plan with the choices you intend to make. Then implement only the minimal runnable local backbone: Docker Compose with single-node Kafka KRaft and PostgreSQL, Go ingestion API with event envelope validation and Kafka-acknowledged acceptance, a worker that reads events, basic health endpoints, and a minimal React dashboard showing *real* service health. Add tests, `.env.example`, a README with exact run commands, and an ADR documenting single-host durability limitations. Do not connect to AWS, deploy, promise throughput, or build the entire product in one pass. Explain every offset/durability decision and show actual test results.
 
 ---
 

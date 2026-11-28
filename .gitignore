@@ -4,4 +4,4 @@
 /web/node_modules/
 /web/dist/
 .DS_Store
-/docs/decisions/
+/docs/decisions/0008-azure-demo-host.md

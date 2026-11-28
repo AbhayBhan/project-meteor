@@ -8,6 +8,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"projectmeteor/internal/httpapi"
 )
 
 type Activity struct {
@@ -75,10 +77,10 @@ func (m *Monitor) collect(probes map[string]Probe, rates func(context.Context) A
 func (m *Monitor) Status(w http.ResponseWriter, _ *http.Request) {
 	sample := m.latest.Load()
 	if sample == nil {
-		respond(w, http.StatusServiceUnavailable, map[string]string{"status": "checking"})
+		httpapi.WriteJSON(w, http.StatusServiceUnavailable, map[string]string{"status": "checking"})
 		return
 	}
-	respond(w, http.StatusOK, sample)
+	httpapi.WriteJSON(w, http.StatusOK, sample)
 }
 
 func (m *Monitor) Metrics(w http.ResponseWriter, _ *http.Request) {

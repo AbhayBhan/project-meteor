@@ -157,7 +157,7 @@ func TestDurableDelivery(t *testing.T) {
 	if _, err := store.Put(ctx, tenant, "archive", settings); err != nil {
 		t.Fatal(err)
 	}
-	output := Processed{RecordedAt: time.Now(), Value: pipeline.Output{
+	output := Processed{ProcessedAt: time.Now(), Output: pipeline.Output{
 		EventID: "019abce4-1a75-7ed2-a468-83dd6f2d537e", TenantID: tenant, OutputID: "output", Routes: []string{"archive", "unknown"}, Payload: []byte(`{"note":"hello"}`),
 	}}
 	for range 2 {
@@ -185,7 +185,7 @@ func TestDurableDelivery(t *testing.T) {
 		}
 	}()
 	for ctx.Err() == nil {
-		statuses, err := store.Statuses(ctx, tenant, output.Value.EventID)
+		statuses, err := store.Statuses(ctx, tenant, output.Output.EventID)
 		if err != nil || len(statuses) != 2 {
 			t.Fatalf("want exactly two jobs after duplicate enqueue: %+v, %v", statuses, err)
 		}

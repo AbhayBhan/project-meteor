@@ -37,7 +37,10 @@ func TestCrashBeforeSourceCommit(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 65*time.Second)
 	defer cancel()
 	newWorker := func() *Processor {
-		worker, err := NewProcessor(broker, input, processed, failed, runID, runID, "")
+		worker, err := NewProcessor(ProcessorConfig{
+			Broker: broker, InputTopic: input, ProcessedTopic: processed, FailedTopic: failed,
+			Group: runID, TransactionalID: runID,
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -53,7 +56,7 @@ func TestCrashBeforeSourceCommit(t *testing.T) {
 		if err := worker.session.Begin(); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := worker.stage(ctx, fetched.Records()); err != nil {
+		if _, err := worker.publishBatch(ctx, fetched.Records()); err != nil {
 			t.Fatal(err)
 		}
 		fmt.Println("staged before commit")

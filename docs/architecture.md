@@ -9,7 +9,7 @@ Producer -> Go API -> incoming-events -> Pipeline worker -> processed-events -> 
 Dashboard -> Go health/SSE and admin APIs
 ```
 
-The workspace started with `BUILD_HANDOFF.md` and no application code or Git metadata. `HANDOFF.md` was absent during the audit. The implementation follows the build handoff as the primary contract. The first local run used native services, and [Docker Compose is now the default development runtime](decisions/0003-compose-development-runtime.md).
+The project began with a written implementation contract before it had application code or Git history. The first local run used native services. Docker Compose is now the default development runtime. [V1 implementation plan](implementation-plan.md) · [Compose runtime decision](decisions/0003-compose-development-runtime.md)
 
 ## Phase 1 boundaries
 
@@ -29,7 +29,7 @@ PostgreSQL now stores tenant schemas, pipeline drafts, and immutable published v
 - **Engine bay.** Overview streams cached, measured health, offset lag, and recent activity. Configuration exposes destinations and aggregation settings. Results shows tenant-scoped outcomes and eligible processing replays. A separate viewer credential grants read-only local access. [Index and replay decision](decisions/0007-engine-bay-data-and-replay.md)
 - **Operations.** An optional Compose overlay adds Prometheus and a local OTLP collector. The local operator path includes a PostgreSQL backup/restore drill and bounded benchmarks. The Azure development stack runs commit-tagged images built by GitHub Actions. [Single-host runbook](runbooks/single-host.md) · [Azure deployment](deployment.md) · [Measured results](performance.md)
 
-The [API contract](../api/openapi.yaml) defines the current endpoints and error codes. Local functional limits are a single JSON event, a 64 KiB request, an event timestamp from seven days in the past through five minutes in the future, and a bounded Kafka acknowledgment wait. The initial Kafka config uses one partition and one replica with 24-hour retention, 256 MiB of configured retention per partition and 64 MiB log segments. Retention settings are cleanup thresholds and can temporarily be exceeded. These choices are for functional validation.
+The API contract defines the current endpoints and error codes. Local limits include one JSON event per request, a 64 KiB body, an event timestamp from seven days in the past through five minutes in the future, and a bounded Kafka acknowledgment wait. The input, processed, and failure topics start with one partition each, and the aggregation topic starts with three. Kafka uses one replica, 24-hour retention, 256 MiB of configured retention per partition, and 64 MiB log segments. Retention settings are cleanup thresholds and can temporarily be exceeded. [API contract](../api/openapi.yaml) · [PostgreSQL schema guide](database.md)
 
 ## Milestone checklist
 
@@ -44,4 +44,4 @@ The [API contract](../api/openapi.yaml) defines the current endpoints and error 
 | 6. Operations | Verify private ports, telemetry, restore procedures, and single-host deployment after authorization. |
 | 7. Benchmark | Report measured saturation, latency, resource consumption, and recovery on documented hardware. |
 
-Open decisions include tenant provisioning and quotas, schema compatibility rules, stable pipeline version binding, crash-consistent source progress for durable processing, tenant-scoped deduplication, retention and recovery sizing, and latency SLO boundaries. Host and broker limits require workload-specific measurement.
+Open decisions include production tenant provisioning and quotas, schema compatibility rules, deduplication of repeated ingress requests at sustained load, retention and recovery sizing, and latency SLO boundaries. Host and broker limits require workload-specific measurement. [V1 acceptance gates](implementation-plan.md#14-implementation-milestones-and-acceptance-gates)

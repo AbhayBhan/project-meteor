@@ -4,7 +4,7 @@ Project Meteor is a configurable event-processing platform. It uses Go for the A
 
 ## Project references and workflow
 
-- Use [BUILD_HANDOFF.md](BUILD_HANDOFF.md) as the implementation contract, especially the phase gates in Section 14 and the working instructions in Section 16. Read `HANDOFF.md` for history if it is present. The written contract takes precedence over any illustrative diagram.
+- Follow the implementation contract, especially the phase gates in Section 14 and the working instructions in Section 16. The written contract takes precedence over any illustrative diagram. [V1 implementation plan](docs/implementation-plan.md)
 - Use [README.md](README.md) for setup and demos, [docs/architecture.md](docs/architecture.md) for the current system, and [api/openapi.yaml](api/openapi.yaml) for the API. Record significant decisions and trade-offs in [docs/decisions/](docs/decisions/).
 - Work in small end-to-end slices. Verify each milestone before advancing. Explain important Go concurrency, offset, and failure behavior in terms a TypeScript backend developer can follow. Report actual test results and any gates still open.
 - The local stack has verified delivery with test doubles, crash-safe aggregation, engine-bay configuration and inspection, PostgreSQL restore, and local metrics and traces. [docs/performance.md](docs/performance.md) records a short, memory-backed local benchmark. Use measured evidence for capacity claims. EC2 deployment and recovery, live destination verification, and sustained 50K/200K events/sec testing remain production acceptance gates.
