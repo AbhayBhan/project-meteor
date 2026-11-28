@@ -17,7 +17,7 @@ docker compose up --build -d --wait --wait-timeout 120
 docker compose ps -a
 ```
 
-Open [Project Meteor](http://127.0.0.1:5173). The API is at `http://127.0.0.1:8080`. Change `METEOR_DOCKER_WEB_PORT` or `METEOR_DOCKER_API_PORT` in `.env` if those host ports are in use. Kafka, PostgreSQL, and the workers are reachable on the Compose network. `kafka-init` provisions the input, processed, failure, and aggregation topics. Ingestion readiness checks Kafka and PostgreSQL because admission reads the active pipeline from the catalog.
+Open [Project Meteor](http://127.0.0.1:5173). The API is at `http://127.0.0.1:8080`. Change `METEOR_DOCKER_WEB_PORT` or `METEOR_DOCKER_API_PORT` in `.env` if those host ports are in use. Kafka, PostgreSQL, and the workers are reachable on the Compose network. A small Go probe checks that Kafka returns broker metadata before `kafka-init` provisions the input, processed, failure, and aggregation topics. Ingestion readiness checks the input topic and PostgreSQL because admission reads the active pipeline from the catalog.
 
 ```sh
 docker compose logs -f api worker

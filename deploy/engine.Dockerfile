@@ -6,6 +6,9 @@ COPY cmd/ cmd/
 COPY internal/ internal/
 RUN CGO_ENABLED=0 go build -trimpath -o /out/ ./cmd/...
 
+FROM apache/kafka:4.1.2 AS kafka
+COPY --from=build /out/kafka-ready /usr/local/bin/kafka-ready
+
 FROM alpine:3.23 AS runtime
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 USER 65532:65532

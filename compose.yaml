@@ -18,7 +18,11 @@ x-aggregation: &aggregation
 
 services:
   kafka:
-    image: apache/kafka:4.1.2
+    image: project-meteor-kafka:4.1.2
+    build:
+      context: .
+      dockerfile: deploy/engine.Dockerfile
+      target: kafka
     environment:
       CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
       KAFKA_NODE_ID: '1'
@@ -44,7 +48,7 @@ services:
     volumes:
       - kafka-data:/var/lib/kafka/data
     healthcheck:
-      test: [CMD, /opt/kafka/bin/kafka-topics.sh, --bootstrap-server, 'kafka:9092', --list]
+      test: [CMD, /usr/local/bin/kafka-ready, 'kafka:9092']
       interval: 30s
       start_period: 30s
       start_interval: 3s
