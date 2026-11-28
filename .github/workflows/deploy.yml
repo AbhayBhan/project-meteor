@@ -49,7 +49,7 @@ jobs:
       - name: Build and push
         env:
           TAG: ${{ github.sha }}
-        run: docker buildx bake --push
+        run: docker buildx bake -f docker-bake.hcl --push
 
   # Deploys only from main in this repository, after checks pass and images exist.
   # GitHub's OIDC token signs in as a managed identity whose only role is Virtual

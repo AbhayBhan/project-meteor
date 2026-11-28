@@ -1,7 +1,8 @@
 # Builds the deployable images for the Azure demo host.
-# GitHub Actions runs `docker buildx bake --push` with TAG set to the commit SHA,
+# GitHub Actions runs `docker buildx bake -f docker-bake.hcl --push` with TAG set to the commit SHA,
 # and the VM pulls them, so the small VM never compiles code.
-#   Local check: docker buildx bake --print
+#   Local check: docker buildx bake -f docker-bake.hcl --print
+# Pass -f explicitly: without it, bake also loads compose.yaml, which needs host secrets.
 # Every image is a tag in one public package: <REPO>:<service>-<TAG>.
 
 variable "REPO" {
