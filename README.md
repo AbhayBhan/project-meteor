@@ -197,7 +197,7 @@ python3 tests/disposable.py tests/operations.py
 python3 tests/disposable.py tests/benchmark.py --events 600 --concurrency 8 32
 ```
 
-The restore drill verifies an archive against a separate database and tests PostgreSQL outage recovery. The bounded benchmark reports Kafka-acknowledged ingress, HTTP response latency, projection drain time, and post-load container and offset samples. [Measured results](docs/performance.md) · [Single-host runbook](docs/runbooks/single-host.md)
+The restore drill verifies an archive against a separate database and tests PostgreSQL outage recovery. The bounded benchmark reports Kafka-acknowledged ingress, HTTP response latency, projection drain time, and post-load container and offset samples. [Local benchmark](docs/performance.md#local-benchmark) · [Azure 50,000-event check](docs/performance.md#azure-50000-event-load-check) · [Single-host runbook](docs/runbooks/single-host.md)
 
 ## Native tests and shutdown
 
