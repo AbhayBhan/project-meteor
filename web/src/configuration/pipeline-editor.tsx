@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
+import { ActionButton } from '../action-button';
 import { adminRequest, catalogIDPattern, schemaKey } from './api';
 import type { Draft, Pipeline, Program, SchemaEntry } from './api';
 import { initialDraftFields, buildProgram } from './pipeline-draft';
@@ -128,18 +129,16 @@ export function PipelineEditor({
           </p>
         </div>
         {!readOnly && pipeline?.active_version != null && (
-          <button
+          <ActionButton
             className="secondary"
             type="button"
             disabled={Boolean(busy)}
+            busy={busy === 'pause' || busy === 'resume'}
+            busyLabel={pipeline.paused ? 'Resuming…' : 'Pausing…'}
             onClick={() => control(pipeline.paused ? 'resume' : 'pause')}
           >
-            {busy === 'pause' || busy === 'resume'
-              ? 'Updating…'
-              : pipeline.paused
-                ? 'Resume pipeline'
-                : 'Pause pipeline'}
-          </button>
+            {pipeline.paused ? 'Resume pipeline' : 'Pause pipeline'}
+          </ActionButton>
         )}
       </div>
       <form onSubmit={save} className="editor-form">
@@ -334,18 +333,20 @@ export function PipelineEditor({
           )}
           {!readOnly && (
             <div className="form-actions">
-              <button type="submit" disabled={Boolean(pipeline) && !edited}>
-                {busy === 'save' ? 'Saving…' : 'Save draft'}
-              </button>
+              <ActionButton type="submit" disabled={Boolean(pipeline) && !edited} busy={busy === 'save'} busyLabel="Saving draft…">
+                Save draft
+              </ActionButton>
               {pipeline && (
-                <button
+                <ActionButton
                   className="secondary"
                   type="button"
                   disabled={edited}
+                  busy={busy === 'publish'}
+                  busyLabel="Publishing…"
                   onClick={() => control('publish')}
                 >
-                  {busy === 'publish' ? 'Publishing…' : 'Publish version'}
-                </button>
+                  Publish version
+                </ActionButton>
               )}
               {pipeline && edited && <span className="hint">Save your changes before publishing.</span>}
             </div>
@@ -377,6 +378,7 @@ function Versions({
 
   async function load(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy) return;
     setBusy(true);
     setError('');
     setPublished(null);
@@ -411,9 +413,9 @@ function Versions({
             disabled={busy}
           />
         </label>
-        <button className="secondary" type="submit" disabled={busy}>
-          {busy ? 'Loading…' : 'Load version'}
-        </button>
+        <ActionButton className="secondary" type="submit" busy={busy} busyLabel="Loading version…">
+          Load version
+        </ActionButton>
       </form>
       {error && (
         <p className="notice error" role="alert">

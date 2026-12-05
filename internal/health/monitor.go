@@ -184,18 +184,24 @@ func (a *IngressActivity) Observe(handler http.Handler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		status := &statusWriter{ResponseWriter: w}
 		handler.ServeHTTP(status, r)
-		now := time.Now().Unix()
-		a.mu.Lock()
-		defer a.mu.Unlock()
-		slot := &a.slots[now%int64(len(a.slots))]
-		if slot.second != now {
-			*slot = ingressSlot{second: now}
-		}
-		if status.code == http.StatusAccepted {
-			slot.accepted++
-		} else {
-			slot.rejected++
-		}
+		a.record(status.code == http.StatusAccepted)
+	}
+}
+
+func (a *IngressActivity) RecordAccepted() { a.record(true) }
+
+func (a *IngressActivity) record(accepted bool) {
+	now := time.Now().Unix()
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	slot := &a.slots[now%int64(len(a.slots))]
+	if slot.second != now {
+		*slot = ingressSlot{second: now}
+	}
+	if accepted {
+		slot.accepted++
+	} else {
+		slot.rejected++
 	}
 }
 

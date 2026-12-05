@@ -9,6 +9,7 @@ export default defineConfig({
     proxy: {
       '/api/v1/health/': api,
       '/api/v1/admin/': api,
+      '/api/v1/demo/': api,
     },
   },
 });

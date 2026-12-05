@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
+import { ActionButton, LoadingStatus } from '../action-button';
 import { Icon } from '../icon';
 import { adminRequest } from './api';
 import type { Pipeline, SchemaEntry } from './api';
@@ -99,9 +100,9 @@ export function Configuration() {
                 {authError}
               </p>
             )}
-            <button type="submit" disabled={unlocking}>
-              {unlocking ? 'Checking access…' : 'Unlock configuration'}
-            </button>
+            <ActionButton type="submit" busy={unlocking} busyLabel="Checking access…">
+              Unlock configuration
+            </ActionButton>
           </form>
         </section>
       )}
@@ -114,12 +115,12 @@ function TenantCatalog({ tenant, token, readOnly }: { tenant: string; token: str
   const [section, setSection] = useState<'pipelines' | 'schemas' | 'destinations' | 'results'>('pipelines');
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
+  const [retrying, setRetrying] = useState(false);
 
   const tenantPath = `/tenants/${encodeURIComponent(tenant)}`;
 
   useEffect(() => {
     const controller = new AbortController();
-    setError('');
     const options = { signal: controller.signal };
 
     Promise.all([
@@ -127,11 +128,17 @@ function TenantCatalog({ tenant, token, readOnly }: { tenant: string; token: str
       adminRequest<SchemaEntry[] | null>(token, `${tenantPath}/schemas`, options),
     ])
       .then(([pipelines, schemas]) => {
-        if (!controller.signal.aborted) setCatalog({ pipelines: pipelines ?? [], schemas: schemas ?? [] });
+        if (!controller.signal.aborted) {
+          setError('');
+          setCatalog({ pipelines: pipelines ?? [], schemas: schemas ?? [] });
+        }
       })
       .catch((reason: unknown) => {
         if (!controller.signal.aborted)
           setError(reason instanceof Error ? reason.message : 'The catalog could not be loaded.');
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setRetrying(false);
       });
 
     return () => controller.abort();
@@ -139,14 +146,17 @@ function TenantCatalog({ tenant, token, readOnly }: { tenant: string; token: str
 
   if (error)
     return (
-      <div className="notice error" role="alert">
-        {error}{' '}
-        <button className="secondary" onClick={() => setRetry(retry + 1)}>
+      <div className="notice error retry-notice">
+        <p role="alert">{error}</p>
+        <ActionButton className="secondary" busy={retrying} busyLabel="Retrying…" onClick={() => {
+          setRetrying(true);
+          setRetry((value) => value + 1);
+        }}>
           Retry
-        </button>
+        </ActionButton>
       </div>
     );
-  if (!catalog) return <p role="status">Loading tenant configuration…</p>;
+  if (!catalog) return <LoadingStatus>Loading tenant configuration…</LoadingStatus>;
 
   function updatePipeline(value: Pipeline) {
     setCatalog(

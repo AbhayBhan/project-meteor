@@ -73,6 +73,14 @@ type Window struct {
 	Final         bool      `json:"final"`
 }
 
+// SampleCheckpointed reports whether the sample was committed to durable aggregation state.
+func (s Store) SampleCheckpointed(ctx context.Context, tenant, outputID string) (bool, error) {
+	var seen bool
+	err := s.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM meteor_aggregate_seen
+		WHERE consumer_group=$1 AND tenant_id=$2 AND output_id=$3)`, s.Group, tenant, outputID).Scan(&seen)
+	return seen, err
+}
+
 func (s Store) Windows(ctx context.Context, tenant, pipelineID string) ([]Window, error) {
 	rows, err := s.DB.Query(ctx, `SELECT w.pipeline_id,w.pipeline_version,w.key,w.window_seconds,w.window_start,
 		w.window_start+w.window_seconds*interval '1 second',w.count,w.sum::text,w.min::text,w.max::text,(w.sum/w.count)::text,

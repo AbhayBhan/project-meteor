@@ -99,6 +99,7 @@ services:
       METEOR_INGEST_TOKEN: ${METEOR_INGEST_TOKEN:?Set METEOR_INGEST_TOKEN in .env}
       METEOR_ADMIN_TOKEN: ${METEOR_ADMIN_TOKEN:?Set METEOR_ADMIN_TOKEN in .env}
       METEOR_VIEWER_TOKEN: ${METEOR_VIEWER_TOKEN:-}
+      METEOR_DEMO_ENABLED: ${METEOR_DEMO_ENABLED:-false}
     depends_on:
       kafka-init:
         condition: service_completed_successfully

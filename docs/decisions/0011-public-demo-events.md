@@ -1,0 +1,9 @@
+# 0011. Public demo events
+
+The Azure demo enables a public **Send test event** action. Base Compose and the native API leave it disabled unless `METEOR_DEMO_ENABLED=true`. The API accepts only an empty request with a UUID and builds a synthetic order itself. This keeps the general ingestion token and arbitrary event payloads private.
+
+The catalog creates a separate system tenant and publishes version 1 of the demo pipeline. Each admission validates its registered schema and binds that version. The API also verifies that the program aggregates and has zero outbound routes before publishing. While the demo is enabled, the admin catalog hides its tenant. Reusing the regular tenant's pipeline would make public clicks depend on its routing rules and could create external delivery jobs.
+
+A successful response means Kafka acknowledged the input. The delivery consumer indexes the committed processing outcome even when there are zero delivery routes. The aggregation worker writes the sample's deduplication record and window changes with its partition checkpoint. The browser checks these two pieces of durable evidence separately. It sees only the demo receipt and source position, with no payloads or general tenant history.
+
+The API keeps receipts for two minutes. A mutex reserves each run and protects the shared budget, but the API releases it before database queries or Kafka calls. An ambiguous acknowledgment can be retried with the same UUID and event time during that window. A confirmed receipt returns without publishing again. The single API process permits one new attempt every five seconds and 120 per hour. Each active receipt triggers at most one index lookup per second. Restarting the API clears receipts and the admission budget. The existing Kafka and PostgreSQL records are durable under the stack's single-host guarantees.

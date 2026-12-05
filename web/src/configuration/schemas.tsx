@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
+import { ActionButton } from '../action-button';
 import { adminRequest, catalogIDPattern, schemaKey } from './api';
 import type { SchemaEntry } from './api';
 
@@ -119,6 +120,7 @@ function SchemaForm({
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
+    if (busy) return;
 
     const fields = new FormData(event.currentTarget);
     const eventType = String(fields.get('event_type')).trim();
@@ -207,7 +209,7 @@ function SchemaForm({
           </p>
         )}
         <div className="form-actions">
-          <button type="submit">{busy ? 'Registering…' : 'Register schema'}</button>
+          <ActionButton type="submit" busy={busy} busyLabel="Registering schema…">Register schema</ActionButton>
         </div>
       </fieldset>
     </form>

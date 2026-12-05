@@ -14,6 +14,7 @@ import (
 	"projectmeteor/internal/catalog"
 	"projectmeteor/internal/config"
 	"projectmeteor/internal/delivery"
+	"projectmeteor/internal/demo"
 	"projectmeteor/internal/event"
 	"projectmeteor/internal/health"
 	"projectmeteor/internal/ingress"
@@ -32,6 +33,10 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	tenant, token := os.Getenv("METEOR_TENANT_ID"), os.Getenv("METEOR_INGEST_TOKEN")
 	if !event.ValidID(tenant) {
 		return errors.New("METEOR_TENANT_ID must be a valid lowercase catalog identifier")
+	}
+	demoEnabled := os.Getenv("METEOR_DEMO_ENABLED") == "true"
+	if demoEnabled && tenant == demo.TenantID {
+		return errors.New("METEOR_TENANT_ID is reserved for the public demo")
 	}
 	if !auth.ValidToken(token) {
 		return errors.New("METEOR_INGEST_TOKEN must be at least 24 characters without whitespace")
@@ -62,20 +67,28 @@ func run(ctx context.Context, logger *slog.Logger) error {
 
 	store := catalog.Store{DB: db}
 	initCtx, finishInit := context.WithTimeout(ctx, 20*time.Second)
-	err = store.Initialize(initCtx, tenant)
-	finishInit()
-	if err != nil {
+	defer finishInit()
+	if err := store.Initialize(initCtx, tenant); err != nil {
 		return errors.Join(errors.New("initialize PostgreSQL catalog"), err)
 	}
+	var systemTenant string
+	if demoEnabled {
+		if err := demo.Initialize(initCtx, store); err != nil {
+			return errors.Join(errors.New("initialize demo catalog"), err)
+		}
+		systemTenant = demo.TenantID
+	}
+	finishInit()
 
 	deliveries := delivery.Store{DB: db}
 	aggregates := aggregation.Store{DB: db, Group: kafkaSettings.AggregationGroup, Topic: kafkaSettings.AggregationTopic}
 	mux := http.NewServeMux()
 	if adminToken != "" {
 		adminServer := admin.Server{
-			Catalog:    store,
-			Deliveries: deliveries,
-			Aggregates: aggregates,
+			Catalog:      store,
+			Deliveries:   deliveries,
+			Aggregates:   aggregates,
+			SystemTenant: systemTenant,
 			Replay: func(ctx context.Context, source pipeline.Source, tenantID, eventID string) error {
 				return producer.Replay(ctx, kafkaSettings.Broker, source, tenantID, eventID)
 			},
@@ -86,6 +99,14 @@ func run(ctx context.Context, logger *slog.Logger) error {
 
 	activity := &health.IngressActivity{}
 	mux.Handle("POST /api/v1/events", telemetry.Ingress(activity.Observe(ingress.Handler(tenant, token, store.Bind, producer.Publish, logger, kafka.AckTimeout))))
+	if demoEnabled {
+		demoServer := &demo.Server{
+			Bind: store.Bind, Publish: producer.Publish, Outcomes: deliveries.Outcomes,
+			Checkpointed: aggregates.SampleCheckpointed, Accepted: activity.RecordAccepted,
+			Logger: logger, AckTimeout: kafka.AckTimeout,
+		}
+		demoServer.Register(mux)
+	}
 	mux.HandleFunc("GET /api/v1/health/live", health.Endpoint(nil))
 	mux.HandleFunc("GET /api/v1/health/ready", health.Endpoint(func(ctx context.Context) error {
 		if err := db.Ping(ctx); err != nil {

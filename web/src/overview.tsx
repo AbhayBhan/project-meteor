@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { ActionButton } from './action-button';
+import { Demo } from './demo';
 import { Icon } from './icon';
 import type { IconName } from './icon';
 
@@ -88,6 +90,7 @@ export function Overview() {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [failed, setFailed] = useState(false);
   const [refresh, setRefresh] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -114,6 +117,8 @@ export function Overview() {
           setSnapshot(null);
           setFailed(true);
         }
+      } finally {
+        if (!controller.signal.aborted) setRefreshing(false);
       }
     }
 
@@ -152,9 +157,12 @@ export function Overview() {
         <div className="hero-content">
           <h1 id="overview-heading">Engine bay</h1>
           <p>Monitor event throughput and follow the pipeline from ingestion to delivery and aggregation.</p>
-          <button className="hero-button" onClick={() => setRefresh((value) => value + 1)}>
+          <ActionButton className="hero-button" busy={refreshing} busyLabel="Refreshing health…" onClick={() => {
+            setRefreshing(true);
+            setRefresh((value) => value + 1);
+          }}>
             <Icon name="refresh" /> Refresh health
-          </button>
+          </ActionButton>
         </div>
         <div className="hero-orbits" aria-hidden="true">
           <span className="orbit orbit-outer" />
@@ -164,6 +172,7 @@ export function Overview() {
           <span className="orbit-point" />
         </div>
       </section>
+      <Demo />
       <section className="activity" aria-labelledby="activity-heading">
         <div className="section-heading">
           <h2 id="activity-heading">Event activity</h2>
