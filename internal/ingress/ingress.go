@@ -18,6 +18,11 @@ const (
 	maxInFlightRequests = 64
 )
 
+type IngressSuccessResponse struct {
+	EventID    string    `json:"event_id"`
+	AcceptedAt time.Time `json:"accepted_at"`
+}
+
 type Publish func(context.Context, event.Record) error
 type Bind func(context.Context, *event.Record) (*event.Rejection, error)
 
@@ -97,9 +102,9 @@ func Handler(tenantID, token string, bind Bind, publish Publish, logger *slog.Lo
 			return
 		}
 
-		httpapi.WriteJSON(w, http.StatusAccepted, struct {
-			EventID    string    `json:"event_id"`
-			AcceptedAt time.Time `json:"accepted_at"`
-		}{record.EventID, time.Now().UTC()})
+		httpapi.WriteJSON(w, http.StatusAccepted, IngressSuccessResponse{
+			EventID:    record.EventID,
+			AcceptedAt: time.Now().UTC(),
+		})
 	})
 }
