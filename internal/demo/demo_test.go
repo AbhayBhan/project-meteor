@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"strings"
 	"testing"
 	"time"
@@ -126,21 +127,104 @@ func TestReceiptSeparatesAcknowledgmentAndCheckpoint(t *testing.T) {
 	}
 }
 
-func TestBurstStartBudget(t *testing.T) {
-	server := Server{runs: make(map[string]*run)}
-	now := time.Now()
-	for range runsPerHour {
-		if current, _, retry := server.reserve(uuid.New(), now); current == nil || retry != 0 {
-			t.Fatalf("unexpected refusal with hourly capacity: %s", retry)
-		}
-		server.sending = false
-		if current, _, retry := server.reserve(uuid.New(), now); current != nil || retry <= 0 {
-			t.Fatal("cooldown or budget did not block a second immediate start")
-		}
-		now = now.Add(admissionGap)
+func TestBurstAdmissionSeparatesClientAndHostCapacity(t *testing.T) {
+	server := Server{
+		runs: make(map[string]*run), clients: make(map[netip.Addr]*clientQuota),
 	}
-	if current, _, retry := server.reserve(uuid.New(), now); current != nil || retry < 30*time.Minute {
-		t.Fatal("hourly run cap did not apply")
+	now := time.Now()
+	first := netip.MustParseAddr("192.0.2.1")
+	second := netip.MustParseAddr("192.0.2.2")
+	third := netip.MustParseAddr("192.0.2.3")
+	start := func(client netip.Addr) *run {
+		t.Helper()
+		current, _, limit := server.reserve(uuid.New(), client, now)
+		if current == nil {
+			t.Fatalf("unexpected refusal for %s: %+v", client, limit)
+		}
+		return current
+	}
+	checkLimit := func(client netip.Addr, code string, delay time.Duration) {
+		t.Helper()
+		current, _, limit := server.reserve(uuid.New(), client, now)
+		if current != nil || limit.code != code || limit.wait != delay {
+			t.Fatalf("unexpected limit for %s: %+v", client, limit)
+		}
+	}
+	firstRun := start(first)
+	checkLimit(first, "demo_client_active", senderRetry)
+	start(second)
+	checkLimit(third, "demo_capacity", senderRetry)
+
+	server.sending--
+	firstRun.client.sending = false
+	for range clientRunLimit - 1 {
+		current := start(first)
+		current.client.sending = false
+		server.sending--
+	}
+	checkLimit(first, "demo_client_rate", clientRunWindow)
+	start(third)
+	now = now.Add(clientRunWindow)
+	checkLimit(second, "demo_client_active", senderRetry)
+	if server.budget.available != sharedRunCredits-clientRunLimit-2 {
+		t.Fatal("denied starts consumed shared budget")
+	}
+}
+
+func TestBurstSharedBudgetRefills(t *testing.T) {
+	server := Server{
+		runs: make(map[string]*run), clients: make(map[netip.Addr]*clientQuota),
+	}
+	now := time.Now()
+	for i := range sharedRunCredits {
+		client := netip.AddrFrom4([4]byte{192, 0, 2, byte(i + 1)})
+		current, _, limit := server.reserve(uuid.New(), client, now)
+		if current == nil {
+			t.Fatalf("unexpected refusal with shared credits: %+v", limit)
+		}
+		server.sending--
+		current.client.sending = false
+	}
+	client := netip.MustParseAddr("192.0.2.100")
+	if current, _, limit := server.reserve(uuid.New(), client, now); current != nil ||
+		limit.code != "demo_shared_rate" || limit.wait != sharedRefill {
+		t.Fatalf("unexpected shared limit: %+v", limit)
+	}
+	if current, _, limit := server.reserve(uuid.New(), client, now.Add(sharedRefill)); current == nil {
+		t.Fatalf("refill did not restore one start: %+v", limit)
+	}
+	// Only the recent client's quota should remain. The other addresses have expired.
+	if len(server.clients) != 1 {
+		t.Fatalf("expired address quotas were retained: %d", len(server.clients))
+	}
+}
+
+func TestClientAddressTrustAndIPv6Grouping(t *testing.T) {
+	for _, test := range []struct {
+		name      string
+		remote    string
+		forwarded []string
+		trust     bool
+		want      string
+	}{
+		{"direct IPv4", "192.0.2.6:1000", []string{"203.0.113.3"}, true, "192.0.2.6"},
+		{"unconfigured forwarding", "127.0.0.1:1000", []string{"203.0.113.3"}, false, "127.0.0.1"},
+		{"trusted forwarding", "172.18.0.4:1000", []string{"203.0.113.3"}, true, "203.0.113.3"},
+		{"multiple values", "172.18.0.4:1000", []string{"203.0.113.3", "192.0.2.1"}, true, "172.18.0.4"},
+		{"address list", "172.18.0.4:1000", []string{"203.0.113.3, 192.0.2.1"}, true, "172.18.0.4"},
+		{"IPv6 subnet", "172.18.0.4:1000", []string{"2001:db8:23:1::7"}, true, "2001:db8:23:1::"},
+		{"IPv4 mapped", "172.18.0.4:1000", []string{"::ffff:203.0.113.3"}, true, "203.0.113.3"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			r := httptest.NewRequest(http.MethodPut, demoPath, nil)
+			r.RemoteAddr = test.remote
+			for _, value := range test.forwarded {
+				r.Header.Add("X-Forwarded-For", value)
+			}
+			if got := clientAddress(r, test.trust).String(); got != test.want {
+				t.Fatalf("got %s, want %s", got, test.want)
+			}
+		})
 	}
 }
 

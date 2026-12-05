@@ -87,8 +87,9 @@ paths:
               schema: {$ref: '#/components/schemas/DemoReceipt'}
         '400': {$ref: '#/components/responses/Error'}
         '404': {description: Public demo disabled.}
+        '413': {description: Request exceeds the demo proxy body limit.}
         '429':
-          description: Demo admission budget or cooldown reached.
+          description: Client request rate, client launch rate, shared sender capacity, or shared launch budget reached.
           headers:
             Retry-After: {schema: {type: integer, minimum: 1}}
     get:
@@ -100,6 +101,10 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/DemoReceipt'}
         '404': {description: Demo is disabled or this receipt is unknown or expired.}
+        '429':
+          description: Demo proxy request rate reached.
+          headers:
+            Retry-After: {schema: {type: integer, minimum: 1}}
         '503': {$ref: '#/components/responses/Error'}
   /api/v1/health/live:
     get:

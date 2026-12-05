@@ -109,6 +109,7 @@ func run(ctx context.Context, logger *slog.Logger) error {
 			Bind: store.Bind, Publish: demoProducer.Publish, Accepted: activity.RecordAccepted,
 			Store:  demo.Store{DB: db, AggregationGroup: kafkaSettings.AggregationGroup},
 			Logger: logger, AckTimeout: kafka.AckTimeout,
+			TrustForwarding: os.Getenv("METEOR_DEMO_TRUST_FORWARDING") == "true",
 		}
 		demoServer.Register(ctx, mux)
 		defer demoServer.Wait()

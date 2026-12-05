@@ -45,7 +45,8 @@ func (s *Server) sendBurst(parent context.Context, current *run) {
 		now := time.Now().UTC()
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		s.sending = false
+		s.sending--
+		current.client.sending = false
 		current.State, current.SendingEndedAt = "draining", &now
 		current.settle(now)
 	}()

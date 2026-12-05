@@ -5,6 +5,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"strings"
 	"sync"
@@ -25,8 +26,6 @@ const (
 	sendTimeout  = 20 * time.Second
 	drainTimeout = 45 * time.Second
 	receiptTTL   = 5 * time.Minute
-	admissionGap = time.Minute
-	runsPerHour  = 3
 )
 
 type progress struct {
@@ -50,31 +49,33 @@ type receipt struct {
 type run struct {
 	receipt
 	ids        []string
+	client     *clientQuota
 	nextLookup time.Time
 	lookingUp  bool
 }
 
 type Server struct {
-	Bind       ingress.Bind
-	Publish    ingress.Publish
-	Accepted   func(int)
-	Store      Store
-	Logger     *slog.Logger
-	AckTimeout time.Duration
+	Bind            ingress.Bind
+	Publish         ingress.Publish
+	Accepted        func(int)
+	Store           Store
+	Logger          *slog.Logger
+	AckTimeout      time.Duration
+	TrustForwarding bool
 
 	// This budget and its receipts belong to the single API process.
 	// Lock state changes, and release the mutex before doing I/O.
-	mu            sync.Mutex
-	runs          map[string]*run
-	sending       bool
-	nextAdmission time.Time
-	budgetEnd     time.Time
-	starts        int
-	workers       sync.WaitGroup
+	mu      sync.Mutex
+	runs    map[string]*run
+	clients map[netip.Addr]*clientQuota
+	sending int
+	budget  sharedBudget
+	workers sync.WaitGroup
 }
 
 func (s *Server) Register(ctx context.Context, mux *http.ServeMux) {
 	s.runs = make(map[string]*run)
+	s.clients = make(map[netip.Addr]*clientQuota)
 	mux.HandleFunc("GET /api/v1/demo/availability", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		httpapi.WriteJSON(w, http.StatusOK, map[string]int{
@@ -91,7 +92,7 @@ func (s *Server) Register(ctx context.Context, mux *http.ServeMux) {
 // Wait joins a running burst before the caller closes its Kafka producer.
 func (s *Server) Wait() { s.workers.Wait() }
 
-func (s *Server) reserve(id uuid.UUID, now time.Time) (*run, receipt, time.Duration) {
+func (s *Server) reserve(id uuid.UUID, client netip.Addr, now time.Time) (*run, receipt, admissionLimit) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for key, current := range s.runs {
@@ -101,32 +102,22 @@ func (s *Server) reserve(id uuid.UUID, now time.Time) (*run, receipt, time.Durat
 	}
 	key := id.String()
 	if current := s.runs[key]; current != nil {
-		return nil, current.receipt, 0
+		return nil, current.receipt, admissionLimit{}
 	}
-	if s.sending {
-		return nil, receipt{}, time.Second
+	quota, limit := s.reserveSender(client, now)
+	if limit.wait > 0 {
+		return nil, receipt{}, limit
 	}
-	if !now.Before(s.budgetEnd) {
-		s.budgetEnd, s.starts = now.Add(time.Hour), 0
-	}
-	if s.starts >= runsPerHour {
-		return nil, receipt{}, s.budgetEnd.Sub(now)
-	}
-	if now.Before(s.nextAdmission) {
-		return nil, receipt{}, s.nextAdmission.Sub(now)
-	}
-	s.nextAdmission = now.Add(admissionGap)
-	s.starts++
-	s.sending = true
 	current := &run{
 		receipt: receipt{RunID: key, State: "sending", Total: eventsPerRun, StartedAt: now.UTC()},
 		ids:     make([]string, eventsPerRun),
+		client:  quota,
 	}
 	for n := range current.ids {
 		current.ids[n] = uuid.NewSHA1(id, strconv.AppendInt(nil, int64(n), 10)).String()
 	}
 	s.runs[key] = current
-	return current, current.receipt, 0
+	return current, current.receipt, admissionLimit{}
 }
 
 func (s *Server) submit(ctx context.Context, w http.ResponseWriter, r *http.Request) {
@@ -141,11 +132,11 @@ func (s *Server) submit(ctx context.Context, w http.ResponseWriter, r *http.Requ
 		httpapi.WriteError(w, http.StatusBadRequest, "invalid_demo_request", "Use a valid run UUID.")
 		return
 	}
-	current, result, retry := s.reserve(runID, time.Now())
-	if retry > 0 {
-		seconds := int((retry + time.Second - 1) / time.Second)
+	current, result, limit := s.reserve(runID, clientAddress(r, s.TrustForwarding), time.Now())
+	if limit.wait > 0 {
+		seconds := int((limit.wait + time.Second - 1) / time.Second)
 		w.Header().Set("Retry-After", strconv.Itoa(seconds))
-		httpapi.WriteError(w, http.StatusTooManyRequests, "demo_busy", "The public demo is busy. Try again after the cooldown.")
+		httpapi.WriteError(w, http.StatusTooManyRequests, limit.code, limit.message)
 		return
 	}
 	if current == nil {

@@ -26,6 +26,7 @@ services:
     image: ${METEOR_IMAGE_REPO:-ghcr.io/abhaybhan/project-meteor}:api-${METEOR_IMAGE_TAG:?Run deploy/azure/deploy.sh to set METEOR_IMAGE_TAG}
     environment:
       METEOR_DEMO_ENABLED: ${METEOR_DEMO_ENABLED:-true}
+      METEOR_DEMO_TRUST_FORWARDING: "true"
   worker:
     <<: *restart
     image: ${METEOR_IMAGE_REPO:-ghcr.io/abhaybhan/project-meteor}:worker-${METEOR_IMAGE_TAG:?Run deploy/azure/deploy.sh to set METEOR_IMAGE_TAG}

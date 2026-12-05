@@ -91,7 +91,7 @@ Open [Project Meteor](http://127.0.0.1:5173). Native `make topic` provisions all
 
 On the Azure demo host, open **Overview** and select **Run 1,000-event burst**. Meteor sends synthetic orders across six regions, paced at up to 200 events/sec. Follow the confirmed Kafka acknowledgments, indexed pipeline outcomes, and checkpointed samples. The demo runs in its own tenant and has zero external routes.
 
-To try it locally, set `METEOR_DEMO_ENABLED=true` in the local `.env` and start the stack. For a native setup, export the same variable before starting the API. The public demo allows one sender at a time, with at least a minute between starts and three runs per hour per API process. The displayed rate is measured for the current run. Use **Check progress** if a worker is still catching up.
+To try it locally, set `METEOR_DEMO_ENABLED=true` in the local `.env` and start the stack. For a native setup, export the same variable before starting the API. Two visitors can send bursts concurrently. Each client address can start up to four bursts per minute and send one at a time. The shared allowance starts with 12 bursts and gains one every two minutes. The displayed rate is measured for the current run. Use **Check progress** if a worker is still catching up.
 
 ## Send one event
 
