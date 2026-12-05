@@ -1,5 +1,7 @@
 # Project Meteor
 
+<img src="web/src/assets/project_meteor_logo.png" alt="Project Meteor logo" width="120" height="120">
+
 Project Meteor ingests authenticated events into Kafka, executes versioned pipelines, and processes delivery and aggregation in separate workers. Docker Compose is the default way to run it on a development machine.
 
 For a tour of the code and the checks to run before opening a pull request, see the [contributor guide](CONTRIBUTING.md). For table ownership, migration order, and upgrade behavior, see the [PostgreSQL schema guide](docs/database.md).

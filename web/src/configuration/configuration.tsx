@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
+import { Icon } from '../icon';
 import { adminRequest } from './api';
 import type { Pipeline, SchemaEntry } from './api';
 import { Pipelines } from './pipelines';
@@ -41,36 +42,40 @@ export function Configuration() {
   }
 
   return (
-    <main className="shell configuration">
-      <div className="page-heading config-heading">
-        <div>
-          <h1>Configuration</h1>
+    <main className="shell configuration" id="configuration-content" tabIndex={-1}>
+      <section className="hero config-hero" aria-labelledby="config-heading">
+        <div className="hero-content">
+          <h1 id="config-heading">Configuration</h1>
           <p>Manage schemas, pipelines, and destinations. Inspect processing and aggregation results.</p>
         </div>
         {access && (
           <button
-            className="secondary"
+            className="hero-button"
             onClick={() => {
               setAccess(null);
               setTenant('');
             }}
           >
-            Lock configuration
+            <Icon name="lock" /> Lock configuration
           </button>
         )}
-      </div>
+      </section>
       {access ? (
         access.tenants.length > 0 ? (
           <>
-            <label className="field tenant-picker">
-              Tenant
-              <select value={tenant} onChange={(event) => setTenant(event.target.value)}>
-                {access.tenants.map((name) => (
-                  <option key={name}>{name}</option>
-                ))}
-              </select>
-            </label>
-            {access.readOnly && <p className="hint">Read-only access</p>}
+            <div className="panel tenant-toolbar">
+              <label className="field tenant-picker">
+                Tenant
+                <select value={tenant} onChange={(event) => setTenant(event.target.value)}>
+                  {access.tenants.map((name) => (
+                    <option key={name}>{name}</option>
+                  ))}
+                </select>
+              </label>
+              <span className="badge">
+                <Icon name="lock" /> {access.readOnly ? 'Read-only access' : 'Administrator'}
+              </span>
+            </div>
             <TenantCatalog key={tenant} tenant={tenant} token={access.token} readOnly={access.readOnly} />
           </>
         ) : (
@@ -78,6 +83,7 @@ export function Configuration() {
         )
       ) : (
         <section className="panel unlock-panel" aria-labelledby="access-heading">
+          <span className="icon-tile unlock-icon"><Icon name="lock" /></span>
           <h2 id="access-heading">Configuration access</h2>
           <p className="hint">
             Use <code>METEOR_ADMIN_TOKEN</code> from Project Meteor’s local <code>.env</code> file, or a
@@ -158,20 +164,20 @@ function TenantCatalog({ tenant, token, readOnly }: { tenant: string; token: str
     <>
       <div className="section-nav" aria-label="Configuration section" role="group">
         <button type="button" aria-pressed={section === 'pipelines'} onClick={() => setSection('pipelines')}>
-          Pipelines
+          <Icon name="worker" /> Pipelines
         </button>
         <button type="button" aria-pressed={section === 'schemas'} onClick={() => setSection('schemas')}>
-          Event schemas
+          <Icon name="schema" /> Event schemas
         </button>
         <button
           type="button"
           aria-pressed={section === 'destinations'}
           onClick={() => setSection('destinations')}
         >
-          Destinations
+          <Icon name="delivery" /> Destinations
         </button>
         <button type="button" aria-pressed={section === 'results'} onClick={() => setSection('results')}>
-          Results
+          <Icon name="activity" /> Results
         </button>
       </div>
       <div hidden={section !== 'pipelines'}>
