@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { Icon } from './icon';
+import type { IconName } from './icon';
 
 const coreServices = ['api', 'kafka', 'worker', 'postgres'] as const;
 const workerBranches = ['delivery', 'aggregation'] as const;
@@ -8,11 +10,11 @@ type Status = ProbeStatus | 'checking' | 'unknown';
 type Snapshot = { checked_at: string; services: Partial<Record<Service, ProbeStatus>>; activity?: Activity };
 
 const activityFields = [
-  ['accepted_per_second', 'Accepted / s'],
-  ['processed_per_second', 'Processed / s'],
-  ['delivered_per_second', 'Delivered / s'],
-  ['failed_per_second', 'Failed / s'],
-  ['rejected_per_second', 'Rejected / s'],
+  ['accepted_per_second', 'Accepted', 'ingress'],
+  ['processed_per_second', 'Processed', 'worker'],
+  ['delivered_per_second', 'Delivered', 'delivery'],
+  ['failed_per_second', 'Failed', 'failure'],
+  ['rejected_per_second', 'Rejected', 'rejected'],
 ] as const;
 
 type Activity = Partial<Record<(typeof activityFields)[number][0], number | null>> & {
@@ -23,7 +25,7 @@ const labels: Record<Status, string> = {
   healthy: 'Healthy',
   unavailable: 'Unavailable',
   checking: 'Checking',
-  unknown: 'Unknown',
+  unknown: 'Not reported',
 };
 
 function isSnapshot(value: unknown): value is Snapshot {
@@ -45,26 +47,39 @@ function isSnapshot(value: unknown): value is Snapshot {
   return coreServices.every((name) => probes[name] === 'healthy' || probes[name] === 'unavailable');
 }
 
+function ServiceStatus({ status }: { status: Status }) {
+  return (
+    <span className="status" data-status={status}>
+      <span className="dot" aria-hidden="true" />
+      {labels[status]}
+    </span>
+  );
+}
+
 function ServiceCard({
   title,
   detail,
+  icon,
   status,
   lag,
 }: {
   title: string;
   detail: string;
+  icon: IconName;
   status: Status;
   lag?: number;
 }) {
   return (
     <article className="service">
+      <div className="service-top">
+        <span className="icon-tile"><Icon name={icon} /></span>
+        <ServiceStatus status={status} />
+      </div>
       <h3>{title}</h3>
       <p>{detail}</p>
-      {typeof lag === 'number' && <p>Offset lag {lag.toLocaleString()}</p>}
-      <span className="status" data-status={status}>
-        <span className="dot" aria-hidden="true" />
-        {labels[status]}
-      </span>
+      {typeof lag === 'number' && (
+        <p className="offset-lag">Offset lag <strong>{lag.toLocaleString()}</strong></p>
+      )}
     </article>
   );
 }
@@ -132,86 +147,126 @@ export function Overview() {
   const healthyCount = roleNames.filter((name) => status(name) === 'healthy').length;
 
   return (
-    <main className="shell">
-      <div className="page-heading">
-        <div>
-          <h1>Engine bay</h1>
-          <p>Live health and activity for the local event backbone.</p>
+    <main className="shell overview" id="overview-content" tabIndex={-1}>
+      <section className="hero overview-hero" aria-labelledby="overview-heading">
+        <div className="hero-content">
+          <h1 id="overview-heading">Engine bay</h1>
+          <p>Monitor event throughput and follow the pipeline from ingestion to delivery and aggregation.</p>
+          <button className="hero-button" onClick={() => setRefresh((value) => value + 1)}>
+            <Icon name="refresh" /> Refresh health
+          </button>
         </div>
-        <button onClick={() => setRefresh((value) => value + 1)}>Refresh health</button>
-      </div>
-      <section className="activity-strip" aria-label="Events per second over the last 10 seconds">
-        {activityFields.map(([id, label]) => {
-          const rate = snapshot?.activity?.[id];
-          return (
-            <div key={id}>
-              <span>{label}</span>
-              <strong>
-                {typeof rate === 'number'
-                  ? rate.toLocaleString(undefined, { maximumFractionDigits: 1 })
-                  : '—'}
-              </strong>
-            </div>
-          );
-        })}
+        <div className="hero-orbits" aria-hidden="true">
+          <span className="orbit orbit-outer" />
+          <span className="orbit orbit-middle" />
+          <span className="orbit orbit-inner" />
+          <span className="orbit-trail" />
+          <span className="orbit-point" />
+        </div>
       </section>
-      <section className="panel" aria-labelledby="event-path">
-        <div className="panel-heading">
-          <h2 id="event-path">Event path</h2>
-          <span>Single host</span>
+      <section className="activity" aria-labelledby="activity-heading">
+        <div className="section-heading">
+          <h2 id="activity-heading">Event activity</h2>
+          <span className="window-label"><Icon name="clock" /> Last 10 seconds</span>
         </div>
-        <div className="path">
-          <ServiceCard title="Ingestion API" detail="Validates and publishes events" status={status('api')} />
-          <ServiceCard title="Kafka" detail="Input topic and partition leaders" status={status('kafka')} />
-          <ServiceCard
-            title="Pipeline worker"
-            detail="Runs pipelines on assigned partitions"
-            status={status('worker')}
-            lag={snapshot?.activity?.offset_lag?.pipeline}
-          />
+        <div className="activity-strip">
+          {activityFields.map(([id, label, icon]) => {
+            const rate = snapshot?.activity?.[id];
+            return (
+              <div className="panel metric" key={id}>
+                <span className="metric-label">
+                  <span className="icon-tile" data-tone={icon}><Icon name={icon} /></span>
+                  {label}
+                </span>
+                <span className="metric-value">
+                  {typeof rate === 'number' ? (
+                    <>
+                      <strong>{rate.toLocaleString(undefined, { maximumFractionDigits: 1 })}</strong>
+                      <span>events/s</span>
+                    </>
+                  ) : (
+                    <strong className="metric-missing" aria-label="Rate unavailable">—</strong>
+                  )}
+                </span>
+              </div>
+            );
+          })}
         </div>
-        {(snapshot?.services.delivery || snapshot?.services.aggregation) && (
-          <div className="storage" aria-labelledby="outputs-heading">
-            <h2 id="outputs-heading">Output branches</h2>
-            <div className="branch-services">
-              {snapshot.services.delivery && (
-                <ServiceCard
-                  title="Delivery"
-                  detail="HTTPS and Lambda jobs"
-                  status={status('delivery')}
-                  lag={snapshot.activity?.offset_lag?.delivery}
-                />
-              )}
-              {snapshot.services.aggregation && (
-                <ServiceCard
-                  title="Aggregation"
-                  detail="Event-time windows and checkpoints"
-                  status={status('aggregation')}
-                  lag={snapshot.activity?.offset_lag?.aggregation}
-                />
-              )}
+      </section>
+      <div className="overview-grid">
+        <section className="panel topology" aria-labelledby="event-path">
+          <div className="panel-heading">
+            <h2 id="event-path">Event topology</h2>
+            <span className="badge">Single host</span>
+          </div>
+          <div className="topology-canvas">
+            <div className="path">
+              <ServiceCard
+                title="Ingestion API"
+                detail="Event validation and admission"
+                icon="ingress"
+                status={status('api')}
+              />
+              <ServiceCard title="Kafka" detail="Retained streams" icon="broker" status={status('kafka')} />
+              <ServiceCard
+                title="Pipeline worker"
+                detail="Versioned processing and routing"
+                icon="worker"
+                status={status('worker')}
+                lag={snapshot?.activity?.offset_lag?.pipeline}
+              />
+            </div>
+            <div className="branch-services" role="group" aria-label="Output branches">
+              <ServiceCard
+                title="Delivery"
+                detail="HTTPS and Lambda jobs"
+                icon="delivery"
+                status={status('delivery')}
+                lag={snapshot?.activity?.offset_lag?.delivery}
+              />
+              <ServiceCard
+                title="Aggregation"
+                detail="Event-time windows and checkpoints"
+                icon="aggregation"
+                status={status('aggregation')}
+                lag={snapshot?.activity?.offset_lag?.aggregation}
+              />
             </div>
           </div>
-        )}
-        <div className="storage" aria-labelledby="storage-heading">
-          <h2 id="storage-heading">Control plane</h2>
-          <ServiceCard title="PostgreSQL" detail="Database connectivity" status={status('postgres')} />
-        </div>
-        <footer className="panel-footer">
-          <span role="status">
-            {failed
-              ? 'Health endpoint unreachable'
-              : date
-                ? `${healthyCount} of ${roleNames.length} services healthy`
-                : 'Checking service health'}
-          </span>
-          {date && (
-            <span>
-              Last checked <time dateTime={date.toISOString()}>{date.toLocaleTimeString()}</time>
-            </span>
-          )}
-        </footer>
-      </section>
+          <p className="panel-footer">Offset lag measures the gap in Kafka offsets and can include transaction markers.</p>
+        </section>
+        <section className="panel health" aria-labelledby="health-heading">
+          <div className="panel-heading">
+            <h2 id="health-heading">System health</h2>
+            <span className="icon-tile"><Icon name="activity" /></span>
+          </div>
+          <div className="health-body">
+            {snapshot && (
+              <div className="health-meter" aria-hidden="true">
+                {roleNames.map((name) => <span key={name} data-status={status(name)} />)}
+              </div>
+            )}
+            <p className="health-summary" role="status">
+              {failed
+                ? 'Health endpoint unreachable'
+                : date
+                  ? `${healthyCount} of ${roleNames.length} services healthy`
+                  : 'Checking service health…'}
+            </p>
+            <p className="health-time">
+              {date && <>Last checked <time dateTime={date.toISOString()}>{date.toLocaleTimeString()}</time></>}
+            </p>
+          </div>
+          <div className="control-plane" role="group" aria-label="Control plane">
+            <ServiceCard
+              title="PostgreSQL"
+              detail="Catalog and durable state"
+              icon="database"
+              status={status('postgres')}
+            />
+          </div>
+        </section>
+      </div>
     </main>
   );
 }
