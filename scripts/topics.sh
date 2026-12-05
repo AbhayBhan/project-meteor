@@ -16,7 +16,7 @@ fi
 
 for topic in "$incoming" "$processed" "$failed"; do
     "$KAFKA_HOME/bin/kafka-topics.sh" --bootstrap-server "$broker" \
-        --create --if-not-exists --partitions 1 --replication-factor 1 --topic "$topic"
+        --create --if-not-exists --partitions "${METEOR_PIPELINE_PARTITIONS:-1}" --replication-factor 1 --topic "$topic"
 done
 
 "$KAFKA_HOME/bin/kafka-topics.sh" --bootstrap-server "$broker" --create --if-not-exists \

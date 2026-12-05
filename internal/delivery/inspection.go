@@ -21,14 +21,13 @@ type Outcome struct {
 	ObservedAt      time.Time       `json:"observed_at"`
 }
 
-func recordOutcome(ctx context.Context, tx pgx.Tx, outcome Outcome) error {
-	_, err := tx.Exec(ctx, `INSERT INTO meteor_event_outcomes(tenant_id,event_id,output_id,pipeline_id,pipeline_version,
+func queueOutcome(batch *pgx.Batch, outcome Outcome) {
+	batch.Queue(`INSERT INTO meteor_event_outcomes(tenant_id,event_id,output_id,pipeline_id,pipeline_version,
 		kind,error_code,source_topic,source_partition,source_offset,outcome_topic,outcome_partition,outcome_offset)
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) ON CONFLICT DO NOTHING`,
 		outcome.TenantID, outcome.EventID, outcome.OutputID, outcome.PipelineID, outcome.PipelineVersion,
 		outcome.Kind, outcome.ErrorCode, outcome.Source.Topic, outcome.Source.Partition, outcome.Source.Offset,
 		outcome.Location.Topic, outcome.Location.Partition, outcome.Location.Offset)
-	return err
 }
 
 type History struct {

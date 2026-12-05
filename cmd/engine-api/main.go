@@ -99,6 +99,8 @@ func run(ctx context.Context, logger *slog.Logger) error {
 
 	activity := &health.IngressActivity{}
 	mux.Handle("POST /api/v1/events", telemetry.Ingress(activity.Observe(ingress.Handler(tenant, token, store.Bind, producer.Publish, logger, kafka.AckTimeout))))
+	mux.Handle("POST /api/v1/events/batch", telemetry.Ingress(ingress.BatchHandler(
+		tenant, token, store.BatchBinder(ctx), producer.PublishBatch, activity.RecordBatch, logger, kafka.BatchAckTimeout)))
 	if demoEnabled {
 		demoProducer, err := kafka.NewProducer(kafkaSettings.Broker, kafkaSettings.InputTopic)
 		if err != nil {

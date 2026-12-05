@@ -194,6 +194,10 @@ func (a *IngressActivity) Observe(handler http.Handler) http.HandlerFunc {
 
 func (a *IngressActivity) RecordAccepted(count int) { a.record(int64(count), 0) }
 
+func (a *IngressActivity) RecordBatch(accepted, rejected int) {
+	a.record(int64(accepted), int64(rejected))
+}
+
 func (a *IngressActivity) record(accepted, rejected int64) {
 	now := time.Now().Unix()
 	a.mu.Lock()

@@ -63,6 +63,7 @@ services:
     environment:
       <<: [*input, *output, *aggregation]
       KAFKA_HOME: /opt/kafka
+      METEOR_PIPELINE_PARTITIONS: ${METEOR_PIPELINE_PARTITIONS:-1}
       METEOR_AGGREGATION_PARTITIONS: ${METEOR_AGGREGATION_PARTITIONS:-3}
     volumes:
       - ./scripts/topics.sh:/opt/meteor/topics.sh:ro

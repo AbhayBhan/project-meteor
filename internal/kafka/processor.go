@@ -25,6 +25,8 @@ type ProcessorConfig struct {
 	TransactionalID  string
 }
 
+const processingBatchSize = 128
+
 type Processor struct {
 	session       *kgo.GroupTransactSession
 	config        ProcessorConfig
@@ -50,7 +52,7 @@ func NewProcessor(config ProcessorConfig) (*Processor, error) {
 		kgo.ConsumeResetOffset(kgo.NewOffset().AtStart()),
 		kgo.FetchIsolationLevel(kgo.ReadCommitted()),
 		kgo.RequiredAcks(kgo.AllISRAcks()),
-		kgo.MaxBufferedRecords(32),
+		kgo.MaxBufferedRecords(2*processingBatchSize),
 		kgo.MaxBufferedBytes(4<<20),
 		kgo.FetchMaxBytes(1<<20),
 		kgo.FetchMaxPartitionBytes(256<<10),
@@ -147,7 +149,7 @@ func (p *Processor) publishBatch(ctx context.Context, records []*kgo.Record) ([]
 
 func (p *Processor) Run(ctx context.Context, logger *slog.Logger) error {
 	for ctx.Err() == nil {
-		fetched := p.session.PollRecords(ctx, 16)
+		fetched := p.session.PollRecords(ctx, processingBatchSize)
 		if ctx.Err() != nil || fetched.IsClientClosed() {
 			return nil
 		}

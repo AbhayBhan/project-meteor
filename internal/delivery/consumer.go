@@ -17,7 +17,7 @@ import (
 
 func Consume(ctx context.Context, client *kgo.Client, store Store, failedTopic string, logger *slog.Logger) error {
 	for ctx.Err() == nil {
-		fetched := client.PollRecords(ctx, 32)
+		fetched := client.PollRecords(ctx, 128)
 		if ctx.Err() != nil || fetched.IsClientClosed() {
 			return nil
 		}

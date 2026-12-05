@@ -26,10 +26,10 @@ type IngressSuccessResponse struct {
 type Publish func(context.Context, event.Record) error
 type Bind func(context.Context, *event.Record) (*event.Rejection, error)
 
-func Handler(tenantID, token string, bind Bind, publish Publish, logger *slog.Logger, ackTimeout time.Duration) http.Handler {
+func limited(token string, capacity int, next http.HandlerFunc) http.Handler {
 	authorized := auth.Bearer(token)
 	// Each admitted request holds one slot until its response is sent.
-	inFlight := make(chan struct{}, maxInFlightRequests)
+	inFlight := make(chan struct{}, capacity)
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !authorized(r) {
@@ -52,6 +52,12 @@ func Handler(tenantID, token string, bind Bind, publish Publish, logger *slog.Lo
 			return
 		}
 
+		next(w, r)
+	})
+}
+
+func Handler(tenantID, token string, bind Bind, publish Publish, logger *slog.Logger, ackTimeout time.Duration) http.Handler {
+	return limited(token, maxInFlightRequests, func(w http.ResponseWriter, r *http.Request) {
 		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBodyBytes))
 		if err != nil {
 			var overflow *http.MaxBytesError
@@ -65,14 +71,7 @@ func Handler(tenantID, token string, bind Bind, publish Publish, logger *slog.Lo
 
 		record, rejection := event.Parse(body, tenantID, time.Now())
 		if rejection != nil {
-			status := http.StatusUnprocessableEntity
-			switch rejection.Code {
-			case "invalid_json":
-				status = http.StatusBadRequest
-			case "tenant_mismatch":
-				status = http.StatusForbidden
-			}
-			httpapi.WriteError(w, status, rejection.Code, rejection.Message)
+			httpapi.WriteError(w, rejectionStatus(rejection), rejection.Code, rejection.Message)
 			return
 		}
 
@@ -107,4 +106,15 @@ func Handler(tenantID, token string, bind Bind, publish Publish, logger *slog.Lo
 			AcceptedAt: time.Now().UTC(),
 		})
 	})
+}
+
+func rejectionStatus(rejection *event.Rejection) int {
+	switch rejection.Code {
+	case "invalid_json":
+		return http.StatusBadRequest
+	case "tenant_mismatch":
+		return http.StatusForbidden
+	default:
+		return http.StatusUnprocessableEntity
+	}
 }

@@ -144,6 +144,19 @@ For a native broker, use the installed Kafka CLI and the API directly.
 curl -fsS http://127.0.0.1:8080/api/v1/health/services
 ```
 
+## Send a batch of events
+
+For burst traffic, place 1 to 1,000 event envelopes with distinct IDs in a JSON array such as `events.json`. The request body can be up to 2 MiB and each event can be up to 64 KiB.
+
+```sh
+curl -i http://127.0.0.1:8080/api/v1/events/batch \
+  -H "Authorization: Bearer $METEOR_INGEST_TOKEN" \
+  -H 'Content-Type: application/json' \
+  --data-binary @events.json
+```
+
+HTTP `202` lists every event ID in `accepted` after Kafka confirms all writes. Validation errors identify the first rejected event by its zero-based `index` when available and publish no records. A Kafka `503` lists `accepted` and `unconfirmed` IDs. Retry the unconfirmed events with their original IDs. If the whole response is lost, reuse the original IDs.
+
 ## Configure a pipeline
 
 Open [Configuration](http://127.0.0.1:5173/#configuration) in the dashboard. Unlock it with `METEOR_ADMIN_TOKEN` from `.env`, then choose a tenant. **Event schemas** lets you inspect and register schema versions. **Pipelines** lets you save drafts, configure filters, mappings and routes, and publish, pause, resume, or inspect published versions. Use **Lock configuration** to clear the token from the dashboard's memory.
@@ -209,7 +222,7 @@ python3 tests/disposable.py tests/operations.py
 python3 tests/disposable.py tests/benchmark.py --events 600 --concurrency 8 32
 ```
 
-The restore drill verifies an archive against a separate database and tests PostgreSQL outage recovery. The bounded benchmark reports Kafka-acknowledged ingress, HTTP response latency, projection drain time, and post-load container and offset samples. [Local benchmark](docs/performance.md#local-benchmark) · [Azure 50,000-event check](docs/performance.md#azure-50000-event-load-check) · [Single-host runbook](docs/runbooks/single-host.md)
+The restore drill verifies an archive against a separate database and tests PostgreSQL outage recovery. The bounded benchmark reports Kafka-acknowledged ingress, HTTP response latency, projection drain time, and post-load container and offset samples. [Local benchmark](docs/performance.md#local-benchmark) · [Azure 50,000-event check](docs/performance.md#azure-50000-event-load-check) · [Azure one-second batch burst](docs/performance.md#azure-one-second-batch-burst) · [Single-host runbook](docs/runbooks/single-host.md)
 
 ## Native tests and shutdown
 

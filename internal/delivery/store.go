@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -58,69 +57,48 @@ type Processed struct {
 
 // Enqueue persists the outcome index and outbound jobs before Kafka can advance.
 func (s Store) Enqueue(ctx context.Context, outputs []Processed, outcomes []Outcome) error {
+	var batch pgx.Batch
+	for _, outcome := range outcomes {
+		queueOutcome(&batch, outcome)
+	}
+	for _, record := range outputs {
+		for _, route := range record.Output.Routes {
+			queueRoute(&batch, record, route)
+		}
+	}
 	return pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
-		for _, outcome := range outcomes {
-			if err := recordOutcome(ctx, tx, outcome); err != nil {
-				return err
-			}
-		}
-
-		for _, record := range outputs {
-			for _, route := range record.Output.Routes {
-				if err := enqueueRoute(ctx, tx, record, route); err != nil {
-					return err
-				}
-			}
-		}
-		return nil
+		return tx.SendBatch(ctx, &batch).Close()
 	})
 }
 
-func enqueueRoute(ctx context.Context, tx pgx.Tx, record Processed, route string) error {
+func queueRoute(batch *pgx.Batch, record Processed, route string) {
 	output := record.Output
-	var revision *int64
-	var settings Settings
-	// Resolve the revision as of processing time, even if indexing was delayed.
-	err := tx.QueryRow(ctx, `
-		SELECT revision, settings FROM meteor_destinations
-		WHERE tenant_id = $1 AND route = $2 AND configured_at <= $3
-		ORDER BY configured_at DESC, revision DESC LIMIT 1`,
-		output.TenantID, route, record.ProcessedAt).Scan(&revision, &settings)
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return err
-	}
-
 	deliveryKey := sha256.Sum256([]byte(strings.Join([]string{output.TenantID, output.OutputID, route}, "\x00")))
 	deliveryID := hex.EncodeToString(deliveryKey[:])
-	state, errorCode, maxAttempts := "pending", "", settings.MaxAttempts
-	var body []byte
-	switch {
-	case revision == nil:
-		state, errorCode, maxAttempts = "failed", "destination_unconfigured", 1
-	case settings.Disabled:
-		state, errorCode = "failed", "destination_disabled"
-	default:
-		body, err = json.Marshal(struct {
-			DeliveryID string          `json:"delivery_id"`
-			EventID    string          `json:"event_id"`
-			OutputID   string          `json:"output_id"`
-			TenantID   string          `json:"tenant_id"`
-			Payload    json.RawMessage `json:"payload"`
-		}{deliveryID, output.EventID, output.OutputID, output.TenantID, output.Payload})
-		if err != nil {
-			return err
-		}
-	}
-
-	_, err = tx.Exec(ctx, `
+	// Resolve the destination revision and insert the job in one statement.
+	batch.Queue(`
 		INSERT INTO meteor_delivery_jobs (
 		    tenant_id, id, event_id, output_id, route, destination_revision, body,
 		    state, max_attempts, error_code, completed_at, traceparent
 		)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, CASE WHEN $8 = 'failed' THEN now() END, $11)
+		SELECT $1, $2, $3, $4, $5, destination.revision,
+		    CASE WHEN destination.revision IS NOT NULL AND NOT destination.disabled
+		         THEN jsonb_build_object('delivery_id', $2::text, 'event_id', $3::text,
+		              'output_id', $4::text, 'tenant_id', $1::text, 'payload', $7::jsonb) END,
+		    CASE WHEN destination.revision IS NULL OR destination.disabled THEN 'failed' ELSE 'pending' END,
+		    CASE WHEN destination.revision IS NULL THEN 1 ELSE (destination.settings->>'max_attempts')::smallint END,
+		    CASE WHEN destination.revision IS NULL THEN 'destination_unconfigured'
+		         WHEN destination.disabled THEN 'destination_disabled' ELSE '' END,
+		    CASE WHEN destination.revision IS NULL OR destination.disabled THEN now() END, $8
+		FROM (VALUES (1)) AS queued(event)
+		LEFT JOIN LATERAL (
+		    SELECT revision, settings, COALESCE((settings->>'disabled')::boolean, false) AS disabled
+		    FROM meteor_destinations
+		    WHERE tenant_id = $1 AND route = $5 AND configured_at <= $6
+		    ORDER BY configured_at DESC, revision DESC LIMIT 1
+		) AS destination ON true
 		ON CONFLICT DO NOTHING`, output.TenantID, deliveryID, output.EventID, output.OutputID,
-		route, revision, body, state, maxAttempts, errorCode, record.TraceParent)
-	return err
+		route, record.ProcessedAt, output.Payload, record.TraceParent)
 }
 
 // Claim locks one due job and advances its lease, so concurrent workers skip it.

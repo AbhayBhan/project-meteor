@@ -40,7 +40,27 @@ All six monitored services were healthy at every recorded check and recorded zer
 
 The run exercised admission, pipeline processing, and outcome indexing on the development configuration. The final stage used a rate-capped sender. Maximum sustainable throughput, sustained 50,000 and 200,000 events/sec, aggregation under load, live destination delivery, and EC2 capacity and recovery remain open.
 
-### What happened on 1 GiB
+## Azure one-second batch burst
+
+On 5 December 2026, the batch ingestion path handled a burst of **50,000 events** on the same Azure `Standard_B2als_v2` VM with 2 vCPUs, 4 GiB RAM, and a 64 GiB P6 disk. The test stack used its own disk-backed Compose volumes, one Kafka input partition, and one pipeline worker. The public demo stack ran alongside it. The VM-local load generator opened 50 private HTTP connections before the burst and submitted one request of 1,000 events per connection. Each event carried a 1,000-character synthetic message. The test used the starter pipeline with aggregation disabled and no configured destinations.
+
+| Measurement | Result |
+| --- | ---: |
+| Event requests sent | 50,000 across 50 HTTP requests |
+| Last batch confirmed by the receiving TCP stack | 0.756 s from burst start |
+| Kafka-confirmed events | 50,000 |
+| HTTP 429 / 503 responses | 0 / 0 |
+| Successful HTTP responses observed within one second | 0 |
+| Last successful HTTP response | 3.206 s from burst start |
+| PostgreSQL outcomes | 50,000, with zero missing or duplicate event IDs |
+| Final verification with pipeline and delivery gaps at baseline | 32.326 s from burst start |
+| Service restarts | 0 |
+
+The generator used Linux's TCP send queue to confirm arrival at the target socket and counted successful HTTP responses separately. It sent each event once and verified the exact expected IDs against the outcome index. The run ID was `e5ef7519`.
+
+A repeat run on the same VM, `c59b28ec`, wrote all 50,000 events at the sender in 19 ms and confirmed 49,000 at the receiving TCP stack within one second. Kafka confirmed all 50,000 by 3.616 s, with zero HTTP 429 or 503 responses. PostgreSQL verified all 50,000 exact IDs by 32.88 s with zero missing or duplicate outcomes and zero service restarts. These runs show that one-second receipt varies on this configuration. Same-second Kafka confirmation, sustained 50,000 events/sec, and the individual-request workload remain open.
+
+## What happened on 1 GiB
 
 The earlier `Standard_B2ats_v2` VM showed Kafka broker-to-controller heartbeat timeouts before the first test event. During the attempted ramp, three one-second samples showed 62–96% I/O wait while Linux was actively swapping. The pipeline worker stopped and restarted seven times after Kafka transaction failures. Delivery stopped and restarted six times after job claim or queue deadlines. The test stopped after attempting 1,100 unique IDs. PostgreSQL indexed 1,097 of them, including 32 whose clients received `503` after Kafka acknowledgment timed out. Three IDs remained unconfirmed.
 
