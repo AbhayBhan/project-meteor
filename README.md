@@ -1,6 +1,8 @@
 # Project Meteor
 
-<img src="web/src/assets/project_meteor_logo.png" alt="Project Meteor logo" width="120" height="120">
+<p align="center">
+  <img src="docs/assets/project-meteor.gif" alt="Project Meteor logo" width="180" height="128">
+</p>
 
 Project Meteor ingests authenticated events into Kafka, executes versioned pipelines, and processes delivery and aggregation in separate workers. Docker Compose is the default way to run it on a development machine.
 
