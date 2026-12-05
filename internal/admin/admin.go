@@ -29,11 +29,12 @@ type registerRoute func(string, routeHandler)
 
 // Server handles catalog changes and tenant-scoped operational reads.
 type Server struct {
-	Catalog    catalog.Store
-	Deliveries delivery.Store
-	Aggregates aggregation.Store
-	Replay     func(context.Context, pipeline.Source, string, string) error
-	Logger     *slog.Logger
+	Catalog      catalog.Store
+	Deliveries   delivery.Store
+	Aggregates   aggregation.Store
+	SystemTenant string
+	Replay       func(context.Context, pipeline.Source, string, string) error
+	Logger       *slog.Logger
 }
 
 func (server Server) Handler(adminToken, viewerToken string) http.Handler {
@@ -62,6 +63,10 @@ func (server Server) Handler(adminToken, viewerToken string) http.Handler {
 					httpapi.WriteError(w, http.StatusBadRequest, "invalid_id", "Use a lowercase catalog identifier of up to 64 characters.")
 					return
 				}
+			}
+			if server.SystemTenant != "" && r.PathValue("tenant") == server.SystemTenant {
+				httpapi.WriteError(w, http.StatusNotFound, "not_found", "Catalog entry not found.")
+				return
 			}
 
 			ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
@@ -94,7 +99,7 @@ func (server Server) Handler(adminToken, viewerToken string) http.Handler {
 		return nil
 	})
 	register("GET "+adminPath+"/tenants", func(w http.ResponseWriter, r *http.Request) error {
-		value, err := server.Catalog.Tenants(r.Context())
+		value, err := server.Catalog.Tenants(r.Context(), server.SystemTenant)
 		return writeResult(w, value, err)
 	})
 	register("PUT "+tenantPath, func(w http.ResponseWriter, r *http.Request) error {

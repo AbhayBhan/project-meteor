@@ -2,7 +2,7 @@
 #
 # Caddy is the only public listener. It obtains a Let's Encrypt certificate for
 # METEOR_PUBLIC_HOST and forwards to the dashboard's Nginx, which serves the React
-# app and proxies only /api/v1/health/ and /api/v1/admin/. Admin routes still require
+# app and proxies the health, demo, and admin routes. Admin routes still require
 # the administrator or viewer token. Event ingestion, Prometheus, Kafka, and
 # PostgreSQL remain on host loopback or the private Compose network.
 #
@@ -24,6 +24,8 @@ services:
   api:
     <<: *restart
     image: ${METEOR_IMAGE_REPO:-ghcr.io/abhaybhan/project-meteor}:api-${METEOR_IMAGE_TAG:?Run deploy/azure/deploy.sh to set METEOR_IMAGE_TAG}
+    environment:
+      METEOR_DEMO_ENABLED: ${METEOR_DEMO_ENABLED:-true}
   worker:
     <<: *restart
     image: ${METEOR_IMAGE_REPO:-ghcr.io/abhaybhan/project-meteor}:worker-${METEOR_IMAGE_TAG:?Run deploy/azure/deploy.sh to set METEOR_IMAGE_TAG}

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
+import { ActionButton, LoadingStatus } from '../action-button';
 import { adminRequest } from './api';
 import type { Pipeline } from './api';
 
@@ -51,13 +52,15 @@ export function Results({
   const [history, setHistory] = useState<History | null>(null);
   const [inspected, setInspected] = useState('');
   const [replayed, setReplayed] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [action, setAction] = useState('');
   const [searchError, setSearchError] = useState('');
   const [readError, setReadError] = useState('');
   const [failures, setFailures] = useState<Outcome[]>([]);
   const [windows, setWindows] = useState<Window[]>([]);
   const [pipeline, setPipeline] = useState('');
   const [refresh, setRefresh] = useState(0);
+  const [loadingResults, setLoadingResults] = useState(true);
+  const busy = action !== '';
 
   useEffect(() => {
     const controller = new AbortController();
@@ -81,19 +84,23 @@ export function Results({
       .catch((error: unknown) => {
         if (!controller.signal.aborted)
           setReadError(error instanceof Error ? error.message : 'Could not load operational results.');
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoadingResults(false);
       });
 
     return () => controller.abort();
   }, [token, tenantPath, pipeline, refresh]);
 
-  async function inspect(id: string) {
+  async function inspect(id: string, origin = 'search') {
+    if (busy) return;
     setSearchError('');
     if (!uuid.test(id.trim())) {
       setSearchError('Enter an event UUID.');
       return;
     }
 
-    setBusy(true);
+    setAction(origin);
     setReplayed(false);
     setInspected(id.trim());
     setHistory(null);
@@ -103,12 +110,13 @@ export function Results({
     } catch (error) {
       setSearchError(error instanceof Error ? error.message : 'Could not inspect this event.');
     } finally {
-      setBusy(false);
+      setAction('');
     }
   }
 
   async function replay() {
-    setBusy(true);
+    if (busy || replayed) return;
+    setAction('replay');
     setSearchError('');
 
     try {
@@ -119,7 +127,7 @@ export function Results({
     } catch (error) {
       setSearchError(error instanceof Error ? error.message : 'Could not replay this event.');
     } finally {
-      setBusy(false);
+      setAction('');
     }
   }
 
@@ -154,7 +162,9 @@ export function Results({
               disabled={busy}
             />
           </label>
-          <button disabled={busy}>{busy ? 'Looking up…' : 'Look up event'}</button>
+          <ActionButton type="submit" disabled={busy} busy={action === 'search'} busyLabel="Looking up event…">
+            Look up event
+          </ActionButton>
         </form>
         {searchError && (
           <p className="notice error" role="alert">
@@ -199,13 +209,16 @@ export function Results({
                   !entry.error_code?.startsWith('aggregation_'),
               ) && (
                 <div className="result-row">
-                  <button
+                  <ActionButton
                     className="secondary compact"
+                    type="button"
                     disabled={busy || replayed}
+                    busy={action === 'replay'}
+                    busyLabel="Replaying…"
                     onClick={() => void replay()}
                   >
                     Replay original input
-                  </button>
+                  </ActionButton>
                   <span className="hint">Uses the original event ID and published pipeline version.</span>
                   {replayed && <span role="status">Kafka acknowledged the replay.</span>}
                 </div>
@@ -219,13 +232,19 @@ export function Results({
             <h2 id="aggregates-title">Aggregate windows</h2>
             <p className="hint">Final windows have passed the event-time watermark.</p>
           </div>
-          <button className="secondary" onClick={() => setRefresh(refresh + 1)}>
+          <ActionButton className="secondary" busy={loadingResults} busyLabel="Refreshing results…" onClick={() => {
+            setLoadingResults(true);
+            setRefresh((value) => value + 1);
+          }}>
             Refresh results
-          </button>
+          </ActionButton>
         </div>
         <label className="field result-filter">
           Pipeline
-          <select value={pipeline} onChange={(event) => setPipeline(event.target.value)}>
+          <select value={pipeline} onChange={(event) => {
+            setLoadingResults(true);
+            setPipeline(event.target.value);
+          }}>
             <option value="">All pipelines</option>
             {pipelines.map(({ id }) => (
               <option key={id}>{id}</option>
@@ -279,6 +298,8 @@ export function Results({
               </tbody>
             </table>
           </div>
+        ) : loadingResults ? (
+          <LoadingStatus>Loading aggregate windows…</LoadingStatus>
         ) : (
           <p className="hint">No aggregate windows for this selection.</p>
         )}
@@ -287,7 +308,9 @@ export function Results({
         <div className="editor-heading">
           <h2 id="failures-title">Recent failures</h2>
         </div>
-        {failures.length === 0 && <p className="hint">No indexed processing failures.</p>}
+        {failures.length === 0 && (loadingResults
+          ? <LoadingStatus>Loading recent failures…</LoadingStatus>
+          : <p className="hint">No indexed processing failures.</p>)}
         {failures.map((entry) => (
           <div
             className="result-row"
@@ -297,17 +320,20 @@ export function Results({
             <span className="hint">
               {stamp(entry.observed_at)} · {offset(entry.source)}
             </span>
-            <button
+            <ActionButton
               className="secondary compact"
+              type="button"
               disabled={busy}
+              busy={action === entry.event_id}
+              busyLabel="Looking up event…"
               onClick={() => {
                 setEventID(entry.event_id);
-                void inspect(entry.event_id);
+                void inspect(entry.event_id, entry.event_id);
                 document.getElementById('event-inspection-title')?.scrollIntoView();
               }}
             >
               Inspect {entry.event_id}
-            </button>
+            </ActionButton>
           </div>
         ))}
       </section>

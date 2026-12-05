@@ -85,6 +85,12 @@ npm run dev --prefix web
 
 Open [Project Meteor](http://127.0.0.1:5173). Native `make topic` provisions all four Kafka topics. The API initializes the PostgreSQL catalog and seeds the configured tenant's starter pipeline on first use. Run `make delivery` and `make aggregation` in separate terminals after the API becomes ready, with `.env` exported in each.
 
+## Try a live event in the dashboard
+
+On the Azure demo host, open **Overview** and select **Send test event**. Meteor sends a synthetic order through its own demo tenant. The dashboard shows Kafka acknowledgment, the indexed pipeline outcome, the source partition and offset, and the PostgreSQL aggregation checkpoint. The demo pipeline has no external destinations.
+
+To try it locally, set `METEOR_DEMO_ENABLED=true` in the local `.env` and start the stack. For a native setup, export the same variable before starting the API. The public demo accepts one new attempt every five seconds and up to 120 per hour per API process. Use **Check progress** if a worker is still catching up.
+
 ## Send one event
 
 With either runtime running on the default host ports, run the following. Reuse the same `event_id` if you retry this logical event.

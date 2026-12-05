@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
+import { ActionButton, LoadingStatus } from '../action-button';
 import { adminRequest, catalogIDPattern } from './api';
 
 type Settings = {
@@ -54,7 +55,7 @@ export function Destinations({
         {error}
       </p>
     );
-  if (!entries) return <p role="status">Loading destinations…</p>;
+  if (!entries) return <LoadingStatus>Loading destinations…</LoadingStatus>;
 
   return (
     <div className="catalog-grid">
@@ -142,6 +143,7 @@ function DestinationForm({
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy || readOnly) return;
     const data = new FormData(event.currentTarget);
     const get = (key: string) => String(data.get(key) ?? '').trim();
     const route = get('route');
@@ -302,7 +304,7 @@ function DestinationForm({
         )}
         {!readOnly && (
           <div className="form-actions">
-            <button type="submit">{busy ? 'Saving…' : 'Save destination'}</button>
+            <ActionButton type="submit" busy={busy} busyLabel="Saving destination…">Save destination</ActionButton>
           </div>
         )}
       </fieldset>

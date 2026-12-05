@@ -38,20 +38,22 @@ type History struct {
 }
 
 func (s Store) History(ctx context.Context, tenant, eventID string) (History, error) {
+	outcomes, err := s.Outcomes(ctx, tenant, eventID)
+	if err != nil {
+		return History{}, err
+	}
+	statuses, err := s.Statuses(ctx, tenant, eventID)
+	return History{EventID: eventID, Outcomes: outcomes, Deliveries: statuses}, err
+}
+
+func (s Store) Outcomes(ctx context.Context, tenant, eventID string) ([]Outcome, error) {
 	rows, err := s.DB.Query(ctx, `SELECT event_id,output_id,pipeline_id,pipeline_version,kind,error_code,source_topic,
 		source_partition,source_offset,outcome_topic,outcome_partition,outcome_offset,observed_at
 		FROM meteor_event_outcomes WHERE tenant_id=$1 AND event_id=$2 ORDER BY observed_at DESC LIMIT 50`, tenant, eventID)
 	if err != nil {
-		return History{}, err
+		return nil, err
 	}
-
-	outcomes, err := pgx.CollectRows(rows, scanOutcome)
-	if err != nil {
-		return History{}, err
-	}
-
-	statuses, err := s.Statuses(ctx, tenant, eventID)
-	return History{EventID: eventID, Outcomes: outcomes, Deliveries: statuses}, err
+	return pgx.CollectRows(rows, scanOutcome)
 }
 
 func (s Store) Failures(ctx context.Context, tenant string) ([]Outcome, error) {
