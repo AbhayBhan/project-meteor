@@ -51,16 +51,19 @@ func (server Server) Handler(adminToken, viewerToken string) http.Handler {
 				httpapi.WriteError(w, http.StatusUnauthorized, "unauthorized", "Supply a valid admin credential.")
 				return
 			}
+
 			if viewer && r.Method != http.MethodGet && r.Method != http.MethodHead {
 				httpapi.WriteError(w, http.StatusForbidden, "read_only", "This credential can view configuration and results.")
 				return
 			}
+
 			for _, param := range []string{"tenant", "pipeline", "route"} {
 				if value := r.PathValue(param); value != "" && !event.ValidID(value) {
 					httpapi.WriteError(w, http.StatusBadRequest, "invalid_id", "Use a lowercase catalog identifier of up to 64 characters.")
 					return
 				}
 			}
+
 			ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 			defer cancel()
 			switch err := action(w, r.WithContext(ctx)); {
@@ -86,6 +89,7 @@ func (server Server) Handler(adminToken, viewerToken string) http.Handler {
 		if isViewer(r) {
 			role = "viewer"
 		}
+
 		httpapi.WriteJSON(w, http.StatusOK, map[string]string{"role": role})
 		return nil
 	})

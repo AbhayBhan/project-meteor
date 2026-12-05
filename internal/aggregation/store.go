@@ -83,6 +83,7 @@ func (s Store) applyInTransaction(ctx context.Context, tx pgx.Tx, owners map[int
 			partitions = append(partitions, record.Partition)
 		}
 	}
+
 	// Use the same row-lock order as Claim, which can run during a rebalance.
 	slices.Sort(partitions)
 	for _, partition := range partitions {
@@ -99,10 +100,12 @@ func (s Store) applyInTransaction(ctx context.Context, tx pgx.Tx, owners map[int
 		}
 		nextOffsets[partition] = checkpoint.NextOffset
 	}
+
 	for _, record := range records {
 		if record.Offset < nextOffsets[record.Partition] {
 			continue
 		}
+
 		if record.Sample != nil {
 			if err := s.updateWindows(ctx, tx, *record.Sample); err != nil {
 				return err
@@ -110,6 +113,7 @@ func (s Store) applyInTransaction(ctx context.Context, tx pgx.Tx, owners map[int
 		}
 		nextOffsets[record.Partition] = record.Offset + 1
 	}
+
 	for _, partition := range partitions {
 		if _, err := tx.Exec(ctx, `
 			UPDATE meteor_aggregate_checkpoints SET next_offset = $4, updated_at = now()

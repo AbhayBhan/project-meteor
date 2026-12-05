@@ -36,14 +36,17 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	if !auth.ValidToken(token) {
 		return errors.New("METEOR_INGEST_TOKEN must be at least 24 characters without whitespace")
 	}
+
 	adminToken := os.Getenv("METEOR_ADMIN_TOKEN")
 	if adminToken != "" && (!auth.ValidToken(adminToken) || token == adminToken) {
 		return errors.New("METEOR_ADMIN_TOKEN must be a separate credential of at least 24 characters without whitespace")
 	}
+
 	viewerToken := os.Getenv("METEOR_VIEWER_TOKEN")
 	if viewerToken != "" && (!auth.ValidToken(viewerToken) || token == viewerToken || adminToken == viewerToken) {
 		return errors.New("METEOR_VIEWER_TOKEN must be a separate credential of at least 24 characters without whitespace")
 	}
+
 	kafkaSettings := config.KafkaFromEnv()
 	producer, err := kafka.NewProducer(kafkaSettings.Broker, kafkaSettings.InputTopic)
 	if err != nil {
@@ -56,6 +59,7 @@ func run(ctx context.Context, logger *slog.Logger) error {
 		return err
 	}
 	defer db.Close()
+
 	store := catalog.Store{DB: db}
 	initCtx, finishInit := context.WithTimeout(ctx, 20*time.Second)
 	err = store.Initialize(initCtx, tenant)
@@ -79,6 +83,7 @@ func run(ctx context.Context, logger *slog.Logger) error {
 		}
 		mux.Handle("/api/v1/admin/", adminServer.Handler(adminToken, viewerToken))
 	}
+
 	activity := &health.IngressActivity{}
 	mux.Handle("POST /api/v1/events", telemetry.Ingress(activity.Observe(ingress.Handler(tenant, token, store.Bind, producer.Publish, logger, kafka.AckTimeout))))
 	mux.HandleFunc("GET /api/v1/health/live", health.Endpoint(nil))
@@ -88,6 +93,7 @@ func run(ctx context.Context, logger *slog.Logger) error {
 		}
 		return producer.Ready(ctx)
 	}))
+
 	workerHealthAddr := config.Env("METEOR_WORKER_HEALTH_ADDR", config.WorkerAddress())
 	probes := map[string]health.Probe{"kafka": producer.Ready, "worker": health.WorkerProbe(workerHealthAddr), "postgres": db.Ping}
 	for name, addr := range map[string]string{"delivery": os.Getenv("METEOR_DELIVERY_HEALTH_ADDR"), "aggregation": os.Getenv("METEOR_AGGREGATION_HEALTH_ADDR")} {
@@ -95,6 +101,7 @@ func run(ctx context.Context, logger *slog.Logger) error {
 			probes[name] = health.WorkerProbe(addr)
 		}
 	}
+
 	monitor := health.NewMonitor(ctx, probes, func(ctx context.Context) health.Activity {
 		rates := activity.Rates()
 		processed, failed, delivered, err := deliveries.RecentActivity(ctx)
@@ -102,15 +109,18 @@ func run(ctx context.Context, logger *slog.Logger) error {
 			processedRate, failedRate, deliveredRate := float64(processed)/10, float64(failed)/10, float64(delivered)/10
 			rates.Processed, rates.Failed, rates.Delivered = &processedRate, &failedRate, &deliveredRate
 		}
+
 		rates.Lag = map[string]int64{}
 		if lag, err := kafka.OffsetLag(ctx, producer.Client, producer.Topic, kafkaSettings.PipelineGroup, nil); err == nil {
 			rates.Lag["pipeline"] = lag
 		}
+
 		if os.Getenv("METEOR_DELIVERY_HEALTH_ADDR") != "" {
 			if lag, err := kafka.OffsetLag(ctx, producer.Client, kafkaSettings.ProcessedTopic, kafkaSettings.DeliveryGroup, nil); err == nil {
 				rates.Lag["delivery"] = lag
 			}
 		}
+
 		if os.Getenv("METEOR_AGGREGATION_HEALTH_ADDR") != "" {
 			if positions, err := aggregates.Checkpoints(ctx); err == nil {
 				if lag, err := kafka.OffsetLag(ctx, producer.Client, aggregates.Topic, "", positions); err == nil {
@@ -120,9 +130,11 @@ func run(ctx context.Context, logger *slog.Logger) error {
 		}
 		return rates
 	})
+
 	mux.HandleFunc("GET /api/v1/health/services", monitor.Status)
 	mux.HandleFunc("GET /api/v1/health/stream", monitor.Stream)
 	mux.HandleFunc("GET /metrics", monitor.Metrics)
+
 	addr := config.Env("METEOR_API_ADDR", "127.0.0.1:8080")
 	logger.Info("starting API", "address", addr, "topic", producer.Topic)
 	return service.Serve(ctx, addr, mux)

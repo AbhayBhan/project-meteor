@@ -48,6 +48,7 @@ func (i TopicClient) Publish(ctx context.Context, record event.Record) error {
 	if err != nil {
 		return fmt.Errorf("encode event: %w", err)
 	}
+
 	ack := make(chan error, 1)
 	i.Client.Produce(ctx, &kgo.Record{
 		Topic:   i.Topic,
@@ -58,6 +59,7 @@ func (i TopicClient) Publish(ctx context.Context, record event.Record) error {
 		// Kafka can finish an in-flight write after the HTTP request times out.
 		ack <- err
 	})
+
 	select {
 	case err := <-ack:
 		return err

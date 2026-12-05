@@ -16,6 +16,7 @@ func Open(ctx context.Context) (*pgxpool.Pool, error) {
 	if databaseURL == "" {
 		databaseURL = defaultURL
 	}
+
 	pool, err := pgxpool.New(ctx, databaseURL)
 	if err != nil {
 		// A connection string can contain credentials.

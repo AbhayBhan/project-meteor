@@ -24,26 +24,31 @@ func (s Store) Initialize(ctx context.Context, tenantID string) error {
 		if err := postgres.Migrate(ctx, tx); err != nil {
 			return err
 		}
+
 		added, err := tx.Exec(ctx, `INSERT INTO meteor_tenants (id) VALUES ($1) ON CONFLICT DO NOTHING`, tenantID)
 		if err != nil || added.RowsAffected() == 0 {
 			return err
 		}
+
 		if _, err := tx.Exec(ctx, `
 			INSERT INTO meteor_event_schemas (tenant_id, event_type, version, document)
 			VALUES ($1, 'message.received', 1, $2)`, tenantID, event.FixtureSchema()); err != nil {
 			return err
 		}
+
 		program := json.RawMessage(`{"routes":["default"]}`)
 		if _, err := tx.Exec(ctx, `
 			INSERT INTO meteor_pipelines (tenant_id, id, event_type, schema_version, draft)
 			VALUES ($1, 'messages', 'message.received', 1, $2)`, tenantID, program); err != nil {
 			return err
 		}
+
 		if _, err := tx.Exec(ctx, `
 			INSERT INTO meteor_pipeline_versions (tenant_id, pipeline_id, version, program)
 			VALUES ($1, 'messages', 1, $2)`, tenantID, program); err != nil {
 			return err
 		}
+
 		_, err = tx.Exec(ctx, `UPDATE meteor_pipelines SET active_version = 1 WHERE tenant_id = $1 AND id = 'messages'`, tenantID)
 		return err
 	})

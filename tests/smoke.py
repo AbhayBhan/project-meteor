@@ -131,12 +131,14 @@ def main():
             with service("worker", env, log_path):
                 wait_for(lambda: health() == healthy, "four healthy services")
                 print("PASS real API, Kafka topic, worker group and PostgreSQL probes")
+
                 invalid = dict(first, event_type="unknown.type")
                 status, response = ingest(invalid)
                 assert (status, response["code"]) == (422, "unknown_event_type")
                 status, response = ingest(dict(first, payload={"message": 42}))
                 assert (status, response["code"]) == (422, "invalid_payload")
                 print("PASS unknown event type and invalid payload rejected")
+
                 first_ack = accept(first)
                 expected = [(first["event_id"], 0, 0)]
                 wait_for(lambda: observed(log_path) == expected, "first event at offset 0")
@@ -156,6 +158,7 @@ def main():
             ], check=True, timeout=20, capture_output=True, text=True)
             lines = read.stdout.splitlines()
             assert len(lines) == 2, read.stdout
+
             for line, event, ack in zip(lines, (first, second), (first_ack, second_ack)):
                 key, value = line.split("\t", 1)
                 stored = json.loads(value)
@@ -167,6 +170,7 @@ def main():
                 assert ingested_at <= ack
                 assert stored_time == datetime.fromisoformat(event["event_time"])
                 assert dict(stored, event_time=event["event_time"]) == event
+
             print("PASS Kafka directly returned both acknowledged records with matching identity keys")
 
             offline_api, offline_broker = free_addr(), free_addr()

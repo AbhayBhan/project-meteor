@@ -14,6 +14,7 @@ type PipelineListProps = {
 export function Pipelines({ token, tenantPath, pipelines, schemas, onUpdate, readOnly }: PipelineListProps) {
   const [selectedPipelineID, setSelectedPipelineID] = useState(pipelines[0]?.id ?? '');
   const [notice, setNotice] = useState('');
+
   const pipeline = pipelines.find(({ id }) => id === selectedPipelineID);
 
   function select(id: string) {

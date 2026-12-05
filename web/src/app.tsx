@@ -9,6 +9,7 @@ export function App() {
     function navigate() {
       setConfiguring(window.location.hash === '#configuration');
     }
+
     window.addEventListener('hashchange', navigate);
     return () => window.removeEventListener('hashchange', navigate);
   }, []);

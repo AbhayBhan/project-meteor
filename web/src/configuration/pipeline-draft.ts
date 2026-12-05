@@ -52,6 +52,7 @@ export function buildProgram(form: PipelineDraftFields): Program {
       'Enter up to 16 unique lowercase routes and supply at least one route or an aggregation.',
     );
   }
+
   const mappings = form.mappings.map(({ output, input }) => [output.trim(), input.trim()] as const);
   if (
     mappings.some(([output, input]) => !catalogIDPattern.test(output) || !catalogIDPattern.test(input)) ||
@@ -59,6 +60,7 @@ export function buildProgram(form: PipelineDraftFields): Program {
   ) {
     throw new Error('Each mapping needs a valid input field and a unique output field.');
   }
+
   const program: Program = { routes };
   if (form.filterEnabled) {
     if (
@@ -69,7 +71,9 @@ export function buildProgram(form: PipelineDraftFields): Program {
     }
     program.filter = { field: form.filterField.trim(), equals: form.filterValue };
   }
+
   if (mappings.length > 0) program.map = Object.fromEntries(mappings);
+
   if (form.aggregateEnabled) {
     const key = form.aggregateKey.trim();
     const value = form.aggregateValue.trim();
@@ -87,5 +91,6 @@ export function buildProgram(form: PipelineDraftFields): Program {
     }
     program.aggregate = { key_field: key, value_field: value || undefined, lateness_seconds: lateness };
   }
+
   return program;
 }

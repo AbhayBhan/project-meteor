@@ -20,13 +20,16 @@ export function Configuration() {
     event.preventDefault();
     const token = String(new FormData(event.currentTarget).get('token') ?? '').trim();
     if (!token || unlocking) return;
+
     setAuthError('');
     setUnlocking(true);
+
     try {
       const [available, access] = await Promise.all([
         adminRequest<string[] | null>(token, '/tenants'),
         adminRequest<{ role: string }>(token, '/access'),
       ]);
+
       const tenants = available ?? [];
       setTenant(tenants[0] ?? '');
       setAccess({ token, tenants, readOnly: access.role === 'viewer' });
@@ -105,12 +108,14 @@ function TenantCatalog({ tenant, token, readOnly }: { tenant: string; token: str
   const [section, setSection] = useState<'pipelines' | 'schemas' | 'destinations' | 'results'>('pipelines');
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
+
   const tenantPath = `/tenants/${encodeURIComponent(tenant)}`;
 
   useEffect(() => {
     const controller = new AbortController();
     setError('');
     const options = { signal: controller.signal };
+
     Promise.all([
       adminRequest<Pipeline[] | null>(token, `${tenantPath}/pipelines`, options),
       adminRequest<SchemaEntry[] | null>(token, `${tenantPath}/schemas`, options),
@@ -122,6 +127,7 @@ function TenantCatalog({ tenant, token, readOnly }: { tenant: string; token: str
         if (!controller.signal.aborted)
           setError(reason instanceof Error ? reason.message : 'The catalog could not be loaded.');
       });
+
     return () => controller.abort();
   }, [tenantPath, token, retry]);
 

@@ -30,6 +30,7 @@ function isSnapshot(value: unknown): value is Snapshot {
   if (typeof value !== 'object' || value === null || !('checked_at' in value) || !('services' in value)) {
     return false;
   }
+
   const { checked_at, services } = value;
   if (
     typeof checked_at !== 'string' ||
@@ -39,6 +40,7 @@ function isSnapshot(value: unknown): value is Snapshot {
   ) {
     return false;
   }
+
   const probes = services as Record<string, unknown>;
   return coreServices.every((name) => probes[name] === 'healthy' || probes[name] === 'unavailable');
 }
@@ -110,7 +112,9 @@ export function Overview() {
     feed.onerror = () => {
       void check();
     };
+
     void check();
+
     return () => {
       controller.abort();
       feed.close();

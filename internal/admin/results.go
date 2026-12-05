@@ -15,6 +15,7 @@ func (server Server) registerResultRoutes(register registerRoute) {
 			httpapi.WriteError(w, http.StatusBadRequest, "invalid_event_id", "Supply a valid event UUID.")
 			return errHandled
 		}
+
 		value, err := server.Deliveries.History(r.Context(), r.PathValue("tenant"), strings.ToLower(eventID))
 		return writeResult(w, value, err)
 	})
@@ -29,6 +30,7 @@ func (server Server) registerResultRoutes(register registerRoute) {
 			httpapi.WriteError(w, http.StatusBadRequest, "invalid_event_id", "Supply a valid event UUID.")
 			return errHandled
 		}
+
 		select {
 		case replays <- struct{}{}:
 			defer func() { <-replays }()
@@ -36,13 +38,16 @@ func (server Server) registerResultRoutes(register registerRoute) {
 			httpapi.WriteError(w, http.StatusTooManyRequests, "busy", "Too many replays are open.")
 			return errHandled
 		}
+
 		position, err := server.Deliveries.ReplaySource(r.Context(), tenantID, eventID)
 		if err != nil {
 			return err
 		}
+
 		if err := server.Replay(r.Context(), position, tenantID, eventID); err != nil {
 			return err
 		}
+
 		server.Logger.Info("processing replay acknowledged", "tenant", tenantID, "event_id", eventID,
 			"partition", position.Partition, "offset", position.Offset)
 		httpapi.WriteJSON(w, http.StatusAccepted, map[string]string{"event_id": eventID})
@@ -54,6 +59,7 @@ func (server Server) registerResultRoutes(register registerRoute) {
 			httpapi.WriteError(w, http.StatusBadRequest, "invalid_pipeline_id", "Supply a valid pipeline ID.")
 			return errHandled
 		}
+
 		value, err := server.Aggregates.Windows(r.Context(), r.PathValue("tenant"), pipelineID)
 		return writeResult(w, value, err)
 	})

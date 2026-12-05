@@ -22,6 +22,7 @@ button {
   width: min(1080px, calc(100% - 3rem));
   margin: 0 auto;
 }
+
 .masthead {
   background: #101820;
   border-bottom: 1px solid var(--edge);
@@ -33,6 +34,7 @@ button {
   gap: 1rem;
   min-height: 4.25rem;
 }
+
 .brand {
   display: inline-flex;
   align-items: center;
@@ -50,6 +52,7 @@ button {
   border-radius: 3px;
   transform: rotate(-20deg);
 }
+
 .primary-nav {
   display: flex;
   align-items: center;
@@ -73,9 +76,11 @@ button {
   color: var(--muted);
   font-size: 0.875rem;
 }
+
 main {
   padding: clamp(2rem, 6vw, 5rem) 0;
 }
+
 .page-heading {
   display: flex;
   gap: 1rem;
@@ -123,6 +128,7 @@ button:disabled {
   opacity: 0.5;
   cursor: default;
 }
+
 .panel {
   background: #111920;
   border: 1px solid var(--edge);
@@ -139,6 +145,7 @@ h2 {
   font-size: 1rem;
   font-weight: 650;
 }
+
 .path {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -170,6 +177,7 @@ h2 {
   margin-top: 0.45rem;
   line-height: 1.45;
 }
+
 .status {
   display: inline-flex;
   align-items: center;
@@ -191,6 +199,7 @@ h2 {
   border-radius: 50%;
   background: currentColor;
 }
+
 .storage {
   border-top: 1px solid var(--edge);
   display: grid;
@@ -208,6 +217,7 @@ h2 {
 .branch-services .service {
   width: 100%;
 }
+
 .activity-strip {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
@@ -266,6 +276,7 @@ h2 {
   font-size: 0.9375rem;
   line-height: 1.45;
 }
+
 .unlock-panel {
   max-width: 34rem;
   padding: 1.5rem;
@@ -286,6 +297,7 @@ h2 {
 .unlock-panel .field {
   width: 100%;
 }
+
 .field {
   display: grid;
   gap: 0.4rem;
@@ -344,10 +356,12 @@ textarea[name='schema'],
   font-size: 0.875rem;
   line-height: 1.55;
 }
+
 .tenant-picker {
   max-width: 20rem;
   margin-bottom: 1.2rem;
 }
+
 .section-nav {
   display: flex;
   flex-wrap: wrap;
@@ -370,6 +384,7 @@ textarea[name='schema'],
 .section-nav button[aria-pressed='true'] {
   border-bottom-color: var(--green);
 }
+
 .catalog-grid {
   display: grid;
   grid-template-columns: minmax(15.5rem, 0.85fr) minmax(0, 2fr);
@@ -418,6 +433,7 @@ textarea[name='schema'],
 .catalog-item[aria-pressed='true'] span {
   color: #b2e2c6;
 }
+
 .catalog-editor {
   padding: clamp(1rem, 3vw, 1.5rem);
 }
@@ -432,6 +448,7 @@ textarea[name='schema'],
 .editor-heading .hint {
   margin-top: 0.25rem;
 }
+
 .editor-form {
   display: grid;
   gap: 0.85rem;
@@ -449,6 +466,7 @@ textarea[name='schema'],
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.85rem;
 }
+
 .operation {
   display: grid;
   gap: 0.65rem;
@@ -484,6 +502,7 @@ textarea[name='schema'],
   flex-wrap: wrap;
   gap: 0.65rem;
 }
+
 .notice {
   border: 1px solid #345f50;
   padding: 0.7rem 0.85rem;
@@ -500,6 +519,7 @@ textarea[name='schema'],
   background: #302127;
   border-color: #784b51;
 }
+
 .versions {
   margin-top: 1.25rem;
   border-top: 1px solid var(--edge);
@@ -531,6 +551,7 @@ textarea[name='schema'],
   background: #0d151c;
   color: #d4e5ef;
 }
+
 .results-stack {
   display: grid;
   gap: 1rem;
@@ -559,6 +580,7 @@ textarea[name='schema'],
   width: min(100%, 22rem);
   margin-bottom: 1rem;
 }
+
 .table-scroll {
   overflow: auto;
 }

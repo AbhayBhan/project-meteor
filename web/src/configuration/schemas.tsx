@@ -15,6 +15,7 @@ export function Schemas({ token, tenantPath, schemas, onRegister, readOnly }: Pr
   const [selected, setSelected] = useState(schemas[0] ? schemaKey(schemas[0]) : '');
   const [draft, setDraft] = useState<SchemaEntry | null>(null);
   const [notice, setNotice] = useState('');
+
   const schema = schemas.find((entry) => schemaKey(entry) === selected);
 
   return (
@@ -118,6 +119,7 @@ function SchemaForm({
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
+
     const fields = new FormData(event.currentTarget);
     const eventType = String(fields.get('event_type')).trim();
     const version = Number(fields.get('version'));
@@ -131,6 +133,7 @@ function SchemaForm({
       setError('Enter a lowercase event type and a positive whole-number version.');
       return;
     }
+
     let schema: SchemaEntry['schema'];
     try {
       const value: unknown = JSON.parse(String(fields.get('schema')));
@@ -145,6 +148,7 @@ function SchemaForm({
       setError('Enter a valid JSON Schema object or boolean.');
       return;
     }
+
     setBusy(true);
     try {
       const entry = await adminRequest<SchemaEntry>(token, `${tenantPath}/schemas`, {

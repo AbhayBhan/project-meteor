@@ -24,6 +24,7 @@ func Consume(ctx context.Context, client *kgo.Client, store Store, failedTopic s
 		if err := fetched.Err(); err != nil {
 			return fmt.Errorf("fetch delivery input: %w", err)
 		}
+
 		records := fetched.Records()
 		outputs := make([]Processed, 0, len(records))
 		outcomes := make([]Outcome, 0, len(records))
@@ -37,17 +38,20 @@ func Consume(ctx context.Context, client *kgo.Client, store Store, failedTopic s
 				}
 				continue
 			}
+
 			var output pipeline.Output
 			if json.Unmarshal(record.Value, &output) != nil || !validOutput(output) {
 				logger.Warn("invalid delivery input", "partition", record.Partition, "offset", record.Offset)
 				continue
 			}
+
 			if output.Outcome == "routed" {
 				if output.ProcessedAt.IsZero() {
 					output.ProcessedAt = record.Timestamp
 				}
 				outputs = append(outputs, Processed{Output: output, ProcessedAt: output.ProcessedAt, TraceParent: telemetry.Parent(record)})
 			}
+
 			kind := "processed"
 			if output.Outcome == "filtered" {
 				kind = "filtered"
@@ -55,10 +59,12 @@ func Consume(ctx context.Context, client *kgo.Client, store Store, failedTopic s
 			outcomes = append(outcomes, Outcome{EventID: output.EventID, TenantID: output.TenantID, OutputID: output.OutputID,
 				PipelineID: output.PipelineID, PipelineVersion: output.Version, Kind: kind, Source: output.Source, Location: location})
 		}
+
 		if len(records) == 0 {
 			client.AllowRebalance()
 			continue
 		}
+
 		batchContext, cancel := context.WithTimeout(ctx, 5*time.Second)
 		err := store.Enqueue(batchContext, outputs, outcomes)
 		if err == nil {

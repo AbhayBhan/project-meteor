@@ -18,9 +18,11 @@ func ServeWorker(ctx context.Context, addr string, ready health.Probe, run func(
 		workerStopped <- run(ctx)
 		cancel()
 	}()
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/health/live", health.Endpoint(nil))
 	mux.HandleFunc("GET /api/v1/health/ready", health.Endpoint(ready))
+
 	err := Serve(ctx, addr, mux)
 	cancel()
 	return errors.Join(err, <-workerStopped)
@@ -38,6 +40,7 @@ func Serve(ctx context.Context, addr string, handler http.Handler) error {
 	}
 	stopped := make(chan error, 1)
 	go func() { stopped <- server.ListenAndServe() }()
+
 	select {
 	case err := <-stopped:
 		return err

@@ -48,11 +48,13 @@ func Execute(raw []byte, source Source) (Output, Failure) {
 		!event.ValidID(record.EventType) || record.SchemaVersion < 1 || record.EventTime.IsZero() || record.IngestedAt.IsZero() {
 		return Output{}, Failure{Source: source, Code: "invalid_record"}
 	}
+
 	failure := Failure{EventID: record.EventID, TenantID: record.TenantID, Source: source}
 	if record.Pipeline == nil {
 		failure.Code = "unbound_legacy_record"
 		return Output{}, failure
 	}
+
 	binding := record.Pipeline
 	program, programErr := Parse(binding.Program)
 	schema, schemaErr := event.CompileSchema(binding.Schema)
@@ -60,6 +62,7 @@ func Execute(raw []byte, source Source) (Output, Failure) {
 		failure.Code = "invalid_binding"
 		return Output{}, failure
 	}
+
 	if event.ValidatePayload(schema, record.Payload) != nil {
 		failure.Code = "invalid_payload"
 		return Output{}, failure
@@ -68,6 +71,7 @@ func Execute(raw []byte, source Source) (Output, Failure) {
 		failure.Code = "output_too_large"
 		return Output{}, failure
 	}
+
 	id := sha256.Sum256([]byte(record.TenantID + "\x00" + record.EventID + "\x00" + binding.ID + "\x00" + strconv.Itoa(binding.Version)))
 	output := Output{
 		OutputID: hex.EncodeToString(id[:]), EventID: record.EventID, TenantID: record.TenantID, EventType: record.EventType,
@@ -78,6 +82,7 @@ func Execute(raw []byte, source Source) (Output, Failure) {
 		output.attachSample(program.Aggregate)
 		return output, Failure{}
 	}
+
 	var fields map[string]json.RawMessage
 	_ = json.Unmarshal(record.Payload, &fields) // Non-object payloads have no addressable fields.
 	if filter := program.Filter; filter != nil {
@@ -87,6 +92,7 @@ func Execute(raw []byte, source Source) (Output, Failure) {
 			return output, Failure{}
 		}
 	}
+
 	if len(program.Map) > 0 {
 		mapped := make(map[string]json.RawMessage, len(program.Map))
 		for destination, source := range program.Map {
@@ -97,6 +103,7 @@ func Execute(raw []byte, source Source) (Output, Failure) {
 			}
 			mapped[destination] = value
 		}
+
 		encoded, err := json.Marshal(mapped)
 		if err != nil {
 			failure.Code = "invalid_payload"
@@ -108,6 +115,7 @@ func Execute(raw []byte, source Source) (Output, Failure) {
 		}
 		output.Payload = encoded
 	}
+
 	output.attachSample(program.Aggregate)
 	return output, Failure{}
 }

@@ -38,12 +38,14 @@ func NewConsumer(broker string, store Store, logger *slog.Logger) (*Consumer, er
 			for partition := range partitions {
 				numbers = append(numbers, partition)
 			}
+
 			lookup, cancel := context.WithTimeout(ctx, 5*time.Second)
 			defer cancel()
 			owners, err := store.Claim(lookup, numbers)
 			if err != nil {
 				return nil, fmt.Errorf("acquire aggregation partition epochs: %w", err)
 			}
+
 			for partition, owner := range owners {
 				partitions[partition] = kgo.NoResetOffset().AtStart()
 				if owner.NextOffset >= 0 {
@@ -51,6 +53,7 @@ func NewConsumer(broker string, store Store, logger *slog.Logger) (*Consumer, er
 				}
 				logger.Info("aggregation partition assigned", "partition", partition, "epoch", owner.Epoch, "next_offset", owner.NextOffset)
 			}
+
 			c.mu.Lock()
 			c.owners = owners
 			c.mu.Unlock()
@@ -59,6 +62,7 @@ func NewConsumer(broker string, store Store, logger *slog.Logger) (*Consumer, er
 	if err != nil {
 		return nil, err
 	}
+
 	c.Input = input
 	return c, nil
 }
@@ -73,11 +77,13 @@ func (c *Consumer) Run(ctx context.Context, interval time.Duration, logger *slog
 		if err := fetched.Err(); err != nil {
 			return fmt.Errorf("fetch aggregation source: %w", err)
 		}
+
 		batch := fetched.Records()
 		if len(batch) == 0 {
 			c.Input.Client.AllowRebalance()
 			continue
 		}
+
 		collect, finishCollect := context.WithTimeout(ctx, interval)
 		for len(batch) < limit && collect.Err() == nil {
 			next := c.Input.Client.PollRecords(collect, limit-len(batch))
@@ -91,6 +97,7 @@ func (c *Consumer) Run(ctx context.Context, interval time.Duration, logger *slog
 		if ctx.Err() != nil {
 			return nil
 		}
+
 		started := time.Now()
 		records := make([]Record, 0, len(batch))
 		for _, input := range batch {
@@ -103,6 +110,7 @@ func (c *Consumer) Run(ctx context.Context, interval time.Duration, logger *slog
 			}
 			records = append(records, source)
 		}
+
 		c.mu.Lock()
 		owners := maps.Clone(c.owners)
 		c.mu.Unlock()

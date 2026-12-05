@@ -22,6 +22,7 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	if err != nil || interval < 100*time.Millisecond || interval > 20*time.Second {
 		return errors.New("METEOR_AGGREGATION_CHECKPOINT must be a duration between 100ms and 20s")
 	}
+
 	db, err := postgres.Open(ctx)
 	if err != nil {
 		return err

@@ -22,6 +22,7 @@ func OffsetLag(ctx context.Context, client *kgo.Client, topic, group string, che
 	if len(response.Topics) != 1 || len(response.Topics[0].Partitions) == 0 {
 		return 0, errors.New("lag topic unavailable")
 	}
+
 	partitions := make([]int32, 0, len(response.Topics[0].Partitions))
 	for _, partition := range response.Topics[0].Partitions {
 		if err := kerr.ErrorForCode(partition.ErrorCode); err != nil {
@@ -29,6 +30,7 @@ func OffsetLag(ctx context.Context, client *kgo.Client, topic, group string, che
 		}
 		partitions = append(partitions, partition.Partition)
 	}
+
 	commit := checkpoint
 	if group != "" {
 		commit, err = committedPositions(ctx, client, group, topic, partitions)
@@ -36,16 +38,19 @@ func OffsetLag(ctx context.Context, client *kgo.Client, topic, group string, che
 			return 0, err
 		}
 	}
+
 	latest, err := offsetsAt(ctx, client, topic, partitions, -1)
 	if err != nil {
 		return 0, err
 	}
+
 	var missing []int32
 	for _, partition := range partitions {
 		if offset, exists := commit[partition]; !exists || offset < 0 {
 			missing = append(missing, partition)
 		}
 	}
+
 	var earliest map[int32]int64
 	if len(missing) > 0 {
 		earliest, err = offsetsAt(ctx, client, topic, missing, -2)
@@ -53,6 +58,7 @@ func OffsetLag(ctx context.Context, client *kgo.Client, topic, group string, che
 			return 0, err
 		}
 	}
+
 	var lag int64
 	for _, partition := range partitions {
 		end, exists := latest[partition]
@@ -80,12 +86,14 @@ func offsetsAt(ctx context.Context, client *kgo.Client, topic string, partitions
 		partition.Partition, partition.Timestamp = id, timestamp
 		source.Partitions = append(source.Partitions, partition)
 	}
+
 	request.Topics = []kmsg.ListOffsetsRequestTopic{source}
 	result := make(map[int32]int64, len(partitions))
 	for _, shard := range client.RequestSharded(ctx, request) {
 		if shard.Err != nil {
 			return nil, shard.Err
 		}
+
 		for _, entry := range shard.Resp.(*kmsg.ListOffsetsResponse).Topics {
 			for _, partition := range entry.Partitions {
 				if err := kerr.ErrorForCode(partition.ErrorCode); err != nil {
@@ -112,6 +120,7 @@ func committedPositions(ctx context.Context, client *kgo.Client, group, topic st
 	if len(response.Groups) != 1 {
 		return nil, errors.New("group offsets unavailable")
 	}
+
 	result := make(map[int32]int64, len(partitions))
 	if err := kerr.ErrorForCode(response.Groups[0].ErrorCode); err != nil {
 		if errors.Is(err, kerr.GroupIDNotFound) {
@@ -119,6 +128,7 @@ func committedPositions(ctx context.Context, client *kgo.Client, group, topic st
 		}
 		return nil, err
 	}
+
 	for _, entry := range response.Groups[0].Topics {
 		for _, partition := range entry.Partitions {
 			if err := kerr.ErrorForCode(partition.ErrorCode); err != nil {

@@ -31,6 +31,7 @@ export function PipelineEditor({
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const nextMapping = useRef(form.mappings.length);
+
   const edited = JSON.stringify(form) !== JSON.stringify(saved);
 
   function update<K extends keyof PipelineDraftFields>(field: K, value: PipelineDraftFields[K]) {
@@ -47,9 +48,11 @@ export function PipelineEditor({
 
   async function run(task: string, action: () => Promise<void>) {
     if (busy) return;
+
     setBusy(task);
     setError('');
     clearNotice();
+
     try {
       await action();
     } catch (reason) {
@@ -67,19 +70,23 @@ export function PipelineEditor({
         throw new Error('Enter a lowercase pipeline ID of up to 64 characters.');
       if (!pipeline && existingIDs.includes(id))
         throw new Error('A pipeline with that ID already exists. Select it to edit its draft.');
+
       const schema = schemas.find((entry) => schemaKey(entry) === form.schema);
       const binding =
         pipeline ?? (schema && { event_type: schema.event_type, schema_version: schema.version });
       if (!binding) throw new Error('Choose a registered event schema.');
+
       const draft: Draft = {
         event_type: binding.event_type,
         schema_version: binding.schema_version,
         program: buildProgram(form),
       };
+
       await adminRequest(token, `${tenantPath}/pipelines/${encodeURIComponent(id)}`, {
         method: 'PUT',
         body: draft,
       });
+
       setSaved(form);
       onChange(
         { id, ...draft, active_version: pipeline?.active_version ?? null, paused: pipeline?.paused ?? false },
@@ -90,6 +97,7 @@ export function PipelineEditor({
 
   function control(operation: 'publish' | 'pause' | 'resume') {
     if (!pipeline || (operation === 'publish' && edited)) return;
+
     void run(operation, async () => {
       const endpoint = `${tenantPath}/pipelines/${encodeURIComponent(pipeline.id)}/${operation}`;
       if (operation === 'publish') {
@@ -97,6 +105,7 @@ export function PipelineEditor({
         onChange({ ...pipeline, active_version: version }, `Published version ${version} of ${pipeline.id}.`);
         return;
       }
+
       await adminRequest(token, endpoint, { method: 'POST' });
       onChange(
         { ...pipeline, paused: operation === 'pause' },
@@ -371,6 +380,7 @@ function Versions({
     setBusy(true);
     setError('');
     setPublished(null);
+
     try {
       const number = Number(version);
       const program = await adminRequest<Program>(

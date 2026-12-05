@@ -19,6 +19,7 @@ type RequestOptions = { method?: 'PUT' | 'POST'; body?: unknown; signal?: AbortS
 export async function adminRequest<T>(token: string, path: string, options: RequestOptions = {}): Promise<T> {
   const headers = new Headers({ Authorization: `Bearer ${token}` });
   if (options.body !== undefined) headers.set('Content-Type', 'application/json');
+
   const timeout = AbortSignal.timeout(6500);
   const response = await fetch(`/api/v1/admin${path}`, {
     method: options.method ?? 'GET',
@@ -28,6 +29,7 @@ export async function adminRequest<T>(token: string, path: string, options: Requ
     signal: options.signal ? AbortSignal.any([timeout, options.signal]) : timeout,
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
   });
+
   if (!response.ok) {
     const error: unknown = await response.json().catch(() => null);
     if (response.status === 401) throw new Error('Use a configuration token from your local .env file.');
@@ -36,6 +38,7 @@ export async function adminRequest<T>(token: string, path: string, options: Requ
     }
     throw new Error(`The configuration API returned HTTP ${response.status}.`);
   }
+
   return response.status === 204 ? (undefined as T) : response.json();
 }
 

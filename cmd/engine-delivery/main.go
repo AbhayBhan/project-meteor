@@ -25,6 +25,7 @@ func run(ctx context.Context, logger *slog.Logger) error {
 		return err
 	}
 	defer db.Close()
+
 	kafkaSettings := config.KafkaFromEnv()
 	processedTopic, failedTopic := kafkaSettings.ProcessedTopic, kafkaSettings.FailedTopic
 	input, err := kafka.NewCommittedConsumer(kafkaSettings.Broker, processedTopic, kafkaSettings.DeliveryGroup,
@@ -33,6 +34,7 @@ func run(ctx context.Context, logger *slog.Logger) error {
 		return err
 	}
 	defer input.Client.CloseAllowingRebalance()
+
 	store := delivery.Store{DB: db}
 	forwarder := delivery.NewForwarder(os.Getenv("METEOR_DELIVERY_HTTP_HOSTS"), os.Getenv("METEOR_DELIVERY_ENABLE_LAMBDA") == "true")
 	addr := config.Env("METEOR_DELIVERY_ADDR", "127.0.0.1:8082")
@@ -48,6 +50,7 @@ func run(ctx context.Context, logger *slog.Logger) error {
 		stopped := make(chan error, 2)
 		go func() { stopped <- delivery.Consume(ctx, input.Client, store, failedTopic, logger) }()
 		go func() { stopped <- delivery.Dispatch(ctx, store, forwarder.Send, logger) }()
+
 		// Stop the sibling loop even when the first loop exits without an error.
 		firstError := <-stopped
 		cancel()

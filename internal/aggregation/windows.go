@@ -15,28 +15,33 @@ func (s Store) updateWindows(ctx context.Context, tx pgx.Tx, sample pipeline.Sam
 	if err != nil || inserted.RowsAffected() == 0 {
 		return err
 	}
+
 	key := []any{s.Group, sample.Tenant, sample.Pipeline, sample.Version, sample.Key}
 	if _, err := tx.Exec(ctx, `INSERT INTO meteor_aggregate_keys(consumer_group,tenant_id,pipeline_id,pipeline_version,key,max_event_time,lateness_seconds)
 		VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING`, append(key, sample.EventTime, sample.LatenessSeconds)...); err != nil {
 		return err
 	}
+
 	var maxTime time.Time
 	var lateness int
 	if err := tx.QueryRow(ctx, `SELECT max_event_time,lateness_seconds FROM meteor_aggregate_keys
 		WHERE (consumer_group,tenant_id,pipeline_id,pipeline_version,key)=($1,$2,$3,$4,$5) FOR UPDATE`, key...).Scan(&maxTime, &lateness); err != nil {
 		return err
 	}
+
 	if sample.EventTime.Before(maxTime.Add(-time.Duration(lateness) * time.Second)) {
 		_, err := tx.Exec(ctx, `UPDATE meteor_aggregate_keys SET late_events=late_events+1
 			WHERE (consumer_group,tenant_id,pipeline_id,pipeline_version,key)=($1,$2,$3,$4,$5)`, key...)
 		return err
 	}
+
 	if sample.EventTime.After(maxTime) {
 		if _, err := tx.Exec(ctx, `UPDATE meteor_aggregate_keys SET max_event_time=$6
 			WHERE (consumer_group,tenant_id,pipeline_id,pipeline_version,key)=($1,$2,$3,$4,$5)`, append(key, sample.EventTime)...); err != nil {
 			return err
 		}
 	}
+
 	for _, seconds := range [...]int{60, 300, 3600} {
 		window := sample.EventTime.UTC().Truncate(time.Duration(seconds) * time.Second)
 		if _, err := tx.Exec(ctx, `INSERT INTO meteor_aggregate_windows AS w

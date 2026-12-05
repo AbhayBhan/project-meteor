@@ -19,17 +19,21 @@ func (server Server) registerSchemaRoutes(register registerRoute) {
 			writeDecodeError(w, err)
 			return errHandled
 		}
+
 		if !event.ValidID(schema.EventType) || !event.ValidSchemaVersion(schema.Version) {
 			httpapi.WriteError(w, http.StatusUnprocessableEntity, "invalid_schema_key", "Supply a valid event type and positive schema version.")
 			return errHandled
 		}
+
 		if _, err := event.CompileSchema(schema.Document); err != nil {
 			httpapi.WriteError(w, http.StatusUnprocessableEntity, "invalid_schema", "Supply a self-contained JSON Schema.")
 			return errHandled
 		}
+
 		if err := server.Catalog.PutSchema(r.Context(), r.PathValue("tenant"), schema); err != nil {
 			return err
 		}
+
 		httpapi.WriteJSON(w, http.StatusCreated, schema)
 		return nil
 	})

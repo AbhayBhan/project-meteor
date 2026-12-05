@@ -18,6 +18,7 @@ fi
 
 commit=$(git rev-parse HEAD)
 echo "Deploying $commit"
+
 # The shell value overrides .env for this run. It is recorded in .env only after success.
 export METEOR_IMAGE_TAG="$commit"
 $compose config --quiet
@@ -30,6 +31,7 @@ if [ "${1:-}" = "--build" ]; then
 else
     get="$compose pull --quiet"
 fi
+
 if ! $get >"$log" 2>&1; then
     tail -n 40 "$log" >&2
     echo "Could not get images for $commit. Has GitHub Actions pushed them?" >&2

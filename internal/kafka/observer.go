@@ -37,6 +37,7 @@ func NewObserver(broker, topic, group string) (*Observer, error) {
 	if err != nil {
 		return nil, err
 	}
+
 	observer.TopicClient = TopicClient{Client: client, Topic: topic}
 	return observer, nil
 }
@@ -54,6 +55,7 @@ func (o *Observer) Run(ctx context.Context, logger *slog.Logger) {
 		if ctx.Err() != nil || batch.IsClientClosed() {
 			return
 		}
+
 		batch.EachRecord(func(record *kgo.Record) {
 			var observed struct {
 				EventID string `json:"event_id"`

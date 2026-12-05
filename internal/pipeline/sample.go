@@ -46,12 +46,14 @@ func (o *Output) attachSample(spec *AggregateSpec) {
 	if spec == nil {
 		return
 	}
+
 	var fields map[string]json.RawMessage
 	var key string
 	if json.Unmarshal(o.Payload, &fields) != nil || json.Unmarshal(fields[spec.KeyField], &key) != nil || len(key) == 0 || len(key) > 128 {
 		o.SampleError = "aggregation_key_invalid"
 		return
 	}
+
 	var value *string
 	if spec.ValueField != "" {
 		number := string(fields[spec.ValueField])
@@ -61,6 +63,7 @@ func (o *Output) attachSample(spec *AggregateSpec) {
 		}
 		value = &number
 	}
+
 	o.Sample = &Sample{Tenant: o.TenantID, Pipeline: o.PipelineID, Version: o.Version, OutputID: o.OutputID,
 		Key: key, Value: value, EventTime: o.EventTime, LatenessSeconds: spec.LatenessSeconds}
 }

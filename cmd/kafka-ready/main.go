@@ -16,6 +16,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, "usage: kafka-ready host:port")
 		os.Exit(2)
 	}
+
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	err := ready(ctx, os.Args[1])
 	cancel()
@@ -39,8 +40,10 @@ func ready(ctx context.Context, broker string) error {
 	if err != nil {
 		return fmt.Errorf("Kafka metadata: %w", err)
 	}
+
 	if len(response.Brokers) == 0 || response.ControllerID < 0 {
 		return errors.New("Kafka metadata has no available broker for administrative requests")
 	}
+
 	return nil
 }

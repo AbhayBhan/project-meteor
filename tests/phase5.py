@@ -12,6 +12,7 @@ from uuid import uuid4
 def main():
     if os.getenv("COMPOSE_PROJECT_NAME", "project-meteor") == "project-meteor":
         raise ValueError("Use a disposable project with outbound destinations disabled.")
+
     web = "http://127.0.0.1:" + os.getenv("METEOR_DOCKER_WEB_PORT", "5173") + "/api/v1"
     api = "http://127.0.0.1:" + os.getenv("METEOR_DOCKER_API_PORT", "8080") + "/api/v1"
     tenant = os.environ["METEOR_TENANT_ID"]
@@ -71,15 +72,19 @@ def main():
     completed = wait(lambda: (row := history(good))["outcomes"] and row["deliveries"] and row, "delivery and processing outcomes")
     assert completed["outcomes"][0]["kind"] == "processed"
     assert completed["deliveries"][0]["error_code"] == "destination_disabled"
+
     failure = wait(lambda: history(failed)["outcomes"], "indexed failure")[0]
     assert failure["error_code"] == "missing_mapping_field" and "payload" not in failure
     assert any(row["event_id"] == failed for row in call("GET", scope + "/failures", viewer, 200))
+
     replay = f"{scope}/failures/{failed}/replay"
     call("POST", replay, viewer, 403)
     call("POST", replay, admin, 202)
     wait(lambda: len(history(failed)["outcomes"] or []) >= 2, "processed replay")
+
     windows = wait(lambda: call("GET", f"{scope}/aggregates?pipeline={event_type}", viewer, 200), "aggregate results")
     assert len(windows) == 3 and all(row["count"] == 1 for row in windows)
+
     send({"currency": "USD", "amount": 3, "message": "SSE test"})
     with urlopen(web + "/health/stream", timeout=6) as stream:
         assert stream.headers.get_content_type() == "text/event-stream"

@@ -58,24 +58,29 @@ func Parse(body []byte, tenantID string, now time.Time) (Record, *Rejection) {
 	if !utf8.Valid(body) || decoder.Decode(&request) != nil || decoder.Decode(&struct{}{}) != io.EOF {
 		return Record{}, &Rejection{"invalid_json", "Send one JSON event with supported envelope fields."}
 	}
+
 	if request.TenantID != nil {
 		var supplied string
 		if json.Unmarshal(request.TenantID, &supplied) != nil || supplied != tenantID {
 			return Record{}, &Rejection{"tenant_mismatch", "The tenant must match the credential."}
 		}
 	}
+
 	var correlationID *string
 	if request.CorrelationID != nil && (json.Unmarshal(request.CorrelationID, &correlationID) != nil ||
 		correlationID == nil || utf8.RuneCountInString(*correlationID) > 128) {
 		return Record{}, &Rejection{"invalid_envelope", "Use a correlation ID of at most 128 characters."}
 	}
+
 	if !ValidUUID(request.EventID) || !ValidID(request.EventType) || !ValidSchemaVersion(request.SchemaVersion) {
 		return Record{}, &Rejection{"invalid_envelope", "A UUID event ID, event type, and positive schema version are required."}
 	}
+
 	eventTime, err := time.Parse(time.RFC3339Nano, request.EventTime)
 	if err != nil || eventTime.Before(now.Add(-7*24*time.Hour)) || eventTime.After(now.Add(5*time.Minute)) {
 		return Record{}, &Rejection{"invalid_envelope", "Event time must be RFC3339 and within the allowed clock skew."}
 	}
+
 	record := Record{
 		EventID:       strings.ToLower(request.EventID),
 		TenantID:      tenantID,

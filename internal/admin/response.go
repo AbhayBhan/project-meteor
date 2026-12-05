@@ -16,17 +16,20 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, target any) error {
 	if !httpapi.IsJSONRequest(r) {
 		return errMediaType
 	}
+
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 24<<10))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(target); err != nil {
 		return err
 	}
+
 	if err := decoder.Decode(&struct{}{}); err != io.EOF {
 		if err != nil {
 			return err
 		}
 		return errors.New("multiple JSON values")
 	}
+
 	return nil
 }
 

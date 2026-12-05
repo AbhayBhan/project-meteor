@@ -17,11 +17,13 @@ def free_port():
 def main():
     if len(sys.argv) < 2:
         raise SystemExit("usage: python3 tests/disposable.py tests/<check>.py [arguments]")
+
     root = Path(__file__).resolve().parent.parent
     web_port = free_port()
     api_port = free_port()
     while web_port == api_port:
         api_port = free_port()
+
     env = dict(
         os.environ,
         COMPOSE_PROJECT_NAME="meteor-test-" + token_hex(5),

@@ -64,6 +64,7 @@ func (s Store) Enqueue(ctx context.Context, outputs []Processed, outcomes []Outc
 				return err
 			}
 		}
+
 		for _, record := range outputs {
 			for _, route := range record.Output.Routes {
 				if err := enqueueRoute(ctx, tx, record, route); err != nil {
@@ -88,6 +89,7 @@ func enqueueRoute(ctx context.Context, tx pgx.Tx, record Processed, route string
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}
+
 	deliveryKey := sha256.Sum256([]byte(strings.Join([]string{output.TenantID, output.OutputID, route}, "\x00")))
 	deliveryID := hex.EncodeToString(deliveryKey[:])
 	state, errorCode, maxAttempts := "pending", "", settings.MaxAttempts
@@ -109,6 +111,7 @@ func enqueueRoute(ctx context.Context, tx pgx.Tx, record Processed, route string
 			return err
 		}
 	}
+
 	_, err = tx.Exec(ctx, `
 		INSERT INTO meteor_delivery_jobs (
 		    tenant_id, id, event_id, output_id, route, destination_revision, body,

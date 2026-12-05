@@ -28,11 +28,13 @@ func TestCrashBeforeSourceCommit(t *testing.T) {
 	if broker == "" {
 		t.Skip("set METEOR_TXN_TEST_BROKER to a local Kafka broker")
 	}
+
 	runID := os.Getenv("METEOR_TXN_TEST_CHILD")
 	child := runID != ""
 	if !child {
 		runID = "meteor-crash-" + strconv.FormatInt(time.Now().UnixNano(), 36)
 	}
+
 	input, processed, failed := runID+"-in", runID+"-out", runID+"-failed"
 	ctx, cancel := context.WithTimeout(context.Background(), 65*time.Second)
 	defer cancel()
@@ -53,12 +55,15 @@ func TestCrashBeforeSourceCommit(t *testing.T) {
 		if fetched.NumRecords() != 1 || fetched.Err() != nil {
 			t.Fatalf("fetch one input: %v", fetched.Err())
 		}
+
 		if err := worker.session.Begin(); err != nil {
 			t.Fatal(err)
 		}
+
 		if _, err := worker.publishBatch(ctx, fetched.Records()); err != nil {
 			t.Fatal(err)
 		}
+
 		fmt.Println("staged before commit")
 		<-ctx.Done()
 		t.Fatal("test child was not killed")
@@ -77,10 +82,12 @@ func TestCrashBeforeSourceCommit(t *testing.T) {
 			Configs: []kmsg.CreateTopicsRequestTopicConfig{{Name: "retention.ms", Value: &retention}},
 		})
 	}
+
 	created, err := create.RequestWith(ctx, admin)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	for _, topic := range created.Topics {
 		if err := kerr.ErrorForCode(topic.ErrorCode); err != nil {
 			t.Fatalf("create test topic %s: %v", topic.Topic, err)
@@ -100,6 +107,7 @@ func TestCrashBeforeSourceCommit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	command := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestCrashBeforeSourceCommit$", "-test.v")
 	command.Env = append(os.Environ(), "METEOR_TXN_TEST_CHILD="+runID)
 	stdout, err := command.StdoutPipe()
@@ -128,6 +136,7 @@ func TestCrashBeforeSourceCommit(t *testing.T) {
 	if !staged {
 		t.Fatal("child did not stage the Kafka output")
 	}
+
 	reader, err := kgo.NewClient(kgo.SeedBrokers(broker), kgo.FetchIsolationLevel(kgo.ReadCommitted()),
 		kgo.ConsumePartitions(map[string]map[int32]kgo.Offset{processed: {0: kgo.NewOffset().AtStart()}}))
 	if err != nil {
@@ -140,6 +149,7 @@ func TestCrashBeforeSourceCommit(t *testing.T) {
 	if pending.NumRecords() != 0 {
 		t.Fatal("read_committed exposed output from an open transaction")
 	}
+
 	if err := command.Process.Kill(); err != nil {
 		t.Fatal(err)
 	}
@@ -159,10 +169,12 @@ func TestCrashBeforeSourceCommit(t *testing.T) {
 	if committed.NumRecords() != 1 {
 		t.Fatalf("expected one committed result after a crash, got %d: %v", committed.NumRecords(), committed.Err())
 	}
+
 	var output pipeline.Output
 	if err := json.Unmarshal(committed.Records()[0].Value, &output); err != nil || output.EventID != id || output.Source.Offset != 0 {
 		t.Fatalf("wrong source result after replay: %+v, %v", output, err)
 	}
+
 	poll, stopPoll = context.WithTimeout(ctx, 1500*time.Millisecond)
 	defer stopPoll()
 	if reader.PollRecords(poll, 2).NumRecords() != 0 {

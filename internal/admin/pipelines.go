@@ -35,14 +35,17 @@ func (server Server) registerPipelineRoutes(register registerRoute) {
 			writeDecodeError(w, err)
 			return errHandled
 		}
+
 		if !event.ValidID(draft.EventType) || !event.ValidSchemaVersion(draft.SchemaVersion) {
 			httpapi.WriteError(w, http.StatusUnprocessableEntity, "invalid_schema_key", "Supply a valid event type and positive schema version.")
 			return errHandled
 		}
+
 		if _, err := pipeline.Parse(draft.Program); err != nil {
 			httpapi.WriteError(w, http.StatusUnprocessableEntity, "invalid_program", err.Error())
 			return errHandled
 		}
+
 		entry := catalog.Pipeline{
 			ID:            r.PathValue("pipeline"),
 			EventType:     draft.EventType,
@@ -59,6 +62,7 @@ func (server Server) registerPipelineRoutes(register registerRoute) {
 		if err != nil {
 			return err
 		}
+
 		httpapi.WriteJSON(w, http.StatusCreated, map[string]int{"version": version})
 		return nil
 	})
@@ -67,12 +71,14 @@ func (server Server) registerPipelineRoutes(register registerRoute) {
 			return writeNoContent(w, server.Catalog.Pause(r.Context(), r.PathValue("tenant"), r.PathValue("pipeline"), paused))
 		})
 	}
+
 	register("GET "+pipelinePath+"/versions/{version}", func(w http.ResponseWriter, r *http.Request) error {
 		version, err := strconv.ParseInt(r.PathValue("version"), 10, 32)
 		if err != nil || version < 1 {
 			httpapi.WriteError(w, http.StatusBadRequest, "invalid_version", "Supply a positive pipeline version.")
 			return nil
 		}
+
 		value, err := server.Catalog.Program(r.Context(), r.PathValue("tenant"), r.PathValue("pipeline"), int(version))
 		return writeResult(w, value, err)
 	})

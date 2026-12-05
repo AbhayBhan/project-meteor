@@ -68,12 +68,14 @@ def main():
 
     assert call("GET", f"{catalog}/pipelines", producer, 401)["code"] == "unauthorized"
     assert submit({}, 422) == "unknown_event_type"
+
     schema = {"event_type": event_type, "version": 1, "schema": {
         "type": "object", "required": ["category", "original"], "additionalProperties": False,
         "properties": {field: {"type": "string"} for field in ("category", "original", "extra")},
     }}
     call("POST", f"{catalog}/schemas", admin, 201, schema)
     assert call("POST", f"{catalog}/schemas", admin, 409, schema)["code"] == "conflict"
+
     initial = {"map": {"text": "original"}, "routes": ["old"]}
     put_draft(initial)
     assert submit({"category": "keep", "original": "before"}, 422) == "pipeline_unavailable"
@@ -118,6 +120,7 @@ def main():
     assert (output[old]["pipeline_version"], output[old]["routes"], output[old]["payload"]) == (1, ["old"], {"text": "before"})
     assert (output[latest]["pipeline_version"], output[latest]["routes"], output[latest]["payload"]) == (2, ["new"], {"text": "mapped"})
     assert output[filtered]["outcome"] == "filtered" and "routes" not in output[filtered]
+
     dead = records(failure_topic, {failed})[failed]
     assert dead["code"] == "missing_mapping_field" and not {"payload", "program", "schema"} & dead.keys()
     print("PASS backlogged events used their bound versions, and filter and sanitized DLQ outcomes committed", flush=True)

@@ -33,10 +33,12 @@ func Dispatch(ctx context.Context, store Store, send func(context.Context, Job) 
 			}
 			continue
 		}
+
 		if job.State == "failed" {
 			logger.Warn("delivery lease expired", "delivery_id", job.ID)
 			continue
 		}
+
 		attempt, span := telemetry.Start(telemetry.FromParent(ctx, job.TraceParent), "meteor.delivery.attempt")
 		result := send(attempt, job)
 		span.End()
@@ -49,12 +51,14 @@ func Dispatch(ctx context.Context, store Store, send func(context.Context, Job) 
 				delay = base/2 + rand.N(base)
 			}
 		}
+
 		finish, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
 		err = store.Finish(finish, job, result, delay)
 		cancel()
 		if err != nil {
 			return fmt.Errorf("finish delivery: %w", err)
 		}
+
 		logger.Info("delivery outcome recorded", "delivery_id", job.ID, "event_id", job.EventID, "state", result.State,
 			"attempt", job.Attempts, "code", result.Code)
 	}

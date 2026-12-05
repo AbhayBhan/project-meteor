@@ -15,6 +15,7 @@ from uuid import uuid4
 def main():
     if os.getenv("COMPOSE_PROJECT_NAME", "project-meteor") == "project-meteor":
         raise ValueError("Use a scratch Compose project for the restore drill.")
+
     tenant = os.environ["METEOR_TENANT_ID"]
     assert tenant == "disposable_test"
 
@@ -37,6 +38,7 @@ def main():
         for sql in statements:
             assert query("meteor", sql) == query("meteor_restore_drill", sql), sql
         assert query("meteor_restore_drill", statements[1]) == "1"
+
         existing = subprocess.run(["sh", "scripts/restore-postgres.sh", archive, "meteor_restore_drill"],
                                   capture_output=True, timeout=10)
         assert existing.returncode != 0
@@ -75,6 +77,7 @@ def main():
         assert status == 503 and result["code"] == "catalog_unavailable"
     finally:
         subprocess.run(["docker", "compose", "unpause", "postgres"], check=True, timeout=30)
+
     wait(lambda: len(statuses := call("/health/services")[1].get("services", {})) == 6 and
          set(statuses.values()) == {"healthy"}, "six healthy services after database resumes")
     assert send()[0] == 202

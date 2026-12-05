@@ -50,6 +50,7 @@ func publicIP(ip netip.Addr) bool {
 	if !ip.IsGlobalUnicast() || ip.IsPrivate() || ip.Zone() != "" {
 		return false
 	}
+
 	for _, prefix := range blockedNets {
 		if prefix.Contains(ip) {
 			return false
@@ -67,6 +68,7 @@ func NewForwarder(hosts string, enableLambda bool) Forwarder {
 			allowed[host] = true
 		}
 	}
+
 	checkHost := func(host string) bool { return allowed[strings.ToLower(host)] }
 	dialer := &net.Dialer{Timeout: 4 * time.Second, KeepAlive: 30 * time.Second}
 	transport := &http.Transport{
@@ -77,15 +79,18 @@ func NewForwarder(hosts string, enableLambda bool) Forwarder {
 			if err != nil || port != "443" || !checkHost(host) {
 				return nil, errTargetBlocked
 			}
+
 			addresses, err := net.DefaultResolver.LookupNetIP(ctx, "ip", host)
 			if err != nil {
 				return nil, err
 			}
+
 			for _, ip := range addresses {
 				if !publicIP(ip) {
 					return nil, errTargetBlocked
 				}
 			}
+
 			// Connect to a checked IP and retain the original host for TLS verification.
 			for _, ip := range addresses {
 				connection, err := dialer.DialContext(ctx, network, net.JoinHostPort(ip.String(), port))
@@ -107,6 +112,7 @@ func NewForwarder(hosts string, enableLambda bool) Forwarder {
 			return lambda.NewFromConfig(cfg), nil
 		}
 	}
+
 	return forwarder
 }
 
@@ -124,10 +130,12 @@ func (f Forwarder) sendHTTP(ctx context.Context, job Job) Result {
 	if err != nil || !f.HostAllowed(u.Hostname()) {
 		return Result{State: "failed", Code: "destination_host_blocked"}
 	}
+
 	request, err := http.NewRequestWithContext(ctx, job.Settings.Method, u.String(), bytes.NewReader(job.Body))
 	if err != nil {
 		return Result{State: "failed", Code: "destination_request_invalid"}
 	}
+
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Idempotency-Key", job.ID)
 	request.Header.Set("X-Meteor-Event-ID", job.EventID)
@@ -136,6 +144,7 @@ func (f Forwarder) sendHTTP(ctx context.Context, job Job) Result {
 		if !secretRef.MatchString(reference) || key == "" {
 			return Result{State: "failed", Code: "signing_key_unavailable"}
 		}
+
 		stamp := strconv.FormatInt(time.Now().Unix(), 10)
 		mac := hmac.New(sha256.New, []byte(key))
 		mac.Write([]byte(stamp + "."))
@@ -143,6 +152,7 @@ func (f Forwarder) sendHTTP(ctx context.Context, job Job) Result {
 		request.Header.Set("X-Meteor-Timestamp", stamp)
 		request.Header.Set("X-Meteor-Signature", "sha256="+hex.EncodeToString(mac.Sum(nil)))
 	}
+
 	response, err := f.HTTP.Do(request)
 	if err != nil {
 		if errors.Is(err, errTargetBlocked) {
@@ -159,6 +169,7 @@ func (f Forwarder) sendHTTP(ctx context.Context, job Job) Result {
 		response.Header.Get("Idempotency-Key") == job.ID) {
 		return Result{State: "delivered", HTTPStatus: status}
 	}
+
 	if status == 408 || status == 425 || status == 429 || status >= 500 {
 		return Result{State: "retrying", Code: "destination_retryable_http", HTTPStatus: status}
 	}
@@ -169,14 +180,17 @@ func (f Forwarder) invokeLambda(ctx context.Context, job Job) Result {
 	if f.Lambda == nil {
 		return Result{State: "failed", Code: "lambda_disabled"}
 	}
+
 	arn := lambdaARN.FindStringSubmatch(job.Settings.FunctionARN)
 	if len(arn) < 3 {
 		return Result{State: "failed", Code: "lambda_arn_invalid"}
 	}
+
 	client, err := f.Lambda(ctx, arn[2])
 	if err != nil {
 		return Result{State: "retrying", Code: "lambda_configuration_unavailable"}
 	}
+
 	response, err := client.Invoke(ctx, &lambda.InvokeInput{
 		FunctionName: aws.String(job.Settings.FunctionARN), Payload: job.Body,
 		InvocationType: types.InvocationType(job.Settings.InvocationMode),
@@ -192,10 +206,12 @@ func (f Forwarder) invokeLambda(ctx context.Context, job Job) Result {
 		}
 		return Result{State: "retrying", Code: "lambda_invoke_unavailable"}
 	}
+
 	status := int(response.StatusCode)
 	if job.Settings.InvocationMode == "Event" && status == 202 {
 		return Result{State: "accepted", HTTPStatus: status}
 	}
+
 	if job.Settings.InvocationMode == "RequestResponse" && status == 200 {
 		if response.FunctionError != nil {
 			return Result{State: "failed", Code: "lambda_function_error", HTTPStatus: status}

@@ -64,11 +64,13 @@ func (s Store) Publish(ctx context.Context, tenantID, pipelineID string) (int, e
 			WHERE tenant_id = $1 AND id = $2 FOR UPDATE`, tenantID, pipelineID).Scan(&version, &draft); err != nil {
 			return err
 		}
+
 		if _, err := tx.Exec(ctx, `
 			INSERT INTO meteor_pipeline_versions (tenant_id, pipeline_id, version, program)
 			VALUES ($1, $2, $3, $4)`, tenantID, pipelineID, version, draft); err != nil {
 			return err
 		}
+
 		_, err := tx.Exec(ctx, `UPDATE meteor_pipelines SET active_version = $3 WHERE tenant_id = $1 AND id = $2`,
 			tenantID, pipelineID, version)
 		return err

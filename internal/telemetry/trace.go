@@ -24,6 +24,7 @@ func Configure(service string, logger *slog.Logger) func() {
 	if os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT") == "" && os.Getenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT") == "" {
 		return func() {}
 	}
+
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	exporter, err := otlptracehttp.New(ctx)
@@ -31,12 +32,14 @@ func Configure(service string, logger *slog.Logger) func() {
 		logger.Warn("trace exporter unavailable")
 		return func() {}
 	}
+
 	rate := 1.0
 	if raw := os.Getenv("METEOR_TRACE_SAMPLE_RATE"); raw != "" {
 		if parsed, err := strconv.ParseFloat(raw, 64); err == nil && parsed >= 0 && parsed <= 1 {
 			rate = parsed
 		}
 	}
+
 	provider := sdktrace.NewTracerProvider(sdktrace.WithBatcher(exporter, sdktrace.WithBatchTimeout(time.Second)),
 		sdktrace.WithSampler(sdktrace.ParentBased(sdktrace.TraceIDRatioBased(rate))),
 		sdktrace.WithResource(resource.NewSchemaless(attribute.String("service.name", service))))

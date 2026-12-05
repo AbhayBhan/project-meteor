@@ -65,12 +65,14 @@ func (m *Monitor) collect(probes map[string]Probe, rates func(context.Context) A
 			statuses <- struct{ name, status string }{name, status}
 		}()
 	}
+
 	activity := rates(ctx)
 	services := map[string]string{"api": healthy}
 	for range probes {
 		check := <-statuses
 		services[check.name] = check.status
 	}
+
 	m.latest.Store(&Sample{CheckedAt: time.Now().UTC(), Services: services, Activity: activity})
 }
 
@@ -80,6 +82,7 @@ func (m *Monitor) Status(w http.ResponseWriter, _ *http.Request) {
 		httpapi.WriteJSON(w, http.StatusServiceUnavailable, map[string]string{"status": "checking"})
 		return
 	}
+
 	httpapi.WriteJSON(w, http.StatusOK, sample)
 }
 
@@ -89,6 +92,7 @@ func (m *Monitor) Metrics(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusServiceUnavailable)
 		return
 	}
+
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
 	_, _ = fmt.Fprintln(w, "# TYPE meteor_dependency_up gauge")
 	for name, status := range sample.Services {
@@ -98,6 +102,7 @@ func (m *Monitor) Metrics(w http.ResponseWriter, _ *http.Request) {
 		}
 		_, _ = fmt.Fprintf(w, "meteor_dependency_up{service=%q} %d\n", name, value)
 	}
+
 	a := sample.Activity
 	_, _ = fmt.Fprintln(w, "# TYPE meteor_event_rate_per_second gauge")
 	for name, rate := range map[string]*float64{"accepted": &a.Accepted, "rejected": &a.Rejected, "processed": a.Processed, "failed": a.Failed, "delivered": a.Delivered} {
@@ -105,6 +110,7 @@ func (m *Monitor) Metrics(w http.ResponseWriter, _ *http.Request) {
 			_, _ = fmt.Fprintf(w, "meteor_event_rate_per_second{stage=%q} %g\n", name, *rate)
 		}
 	}
+
 	_, _ = fmt.Fprintln(w, "# TYPE meteor_offset_lag gauge")
 	for name, value := range a.Lag {
 		_, _ = fmt.Fprintf(w, "meteor_offset_lag{stage=%q} %d\n", name, value)
@@ -119,6 +125,7 @@ func (m *Monitor) Stream(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusServiceUnavailable)
 		return
 	}
+
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Accel-Buffering", "no")
@@ -129,6 +136,7 @@ func (m *Monitor) Stream(w http.ResponseWriter, r *http.Request) {
 		if err := controller.SetWriteDeadline(time.Now().Add(3 * time.Second)); err != nil {
 			return
 		}
+
 		message := ": waiting for health sample\n\n"
 		if sample := m.latest.Load(); sample != nil {
 			data, err := json.Marshal(sample)

@@ -44,10 +44,12 @@ func (s Store) History(ctx context.Context, tenant, eventID string) (History, er
 	if err != nil {
 		return History{}, err
 	}
+
 	outcomes, err := pgx.CollectRows(rows, scanOutcome)
 	if err != nil {
 		return History{}, err
 	}
+
 	statuses, err := s.Statuses(ctx, tenant, eventID)
 	return History{EventID: eventID, Outcomes: outcomes, Deliveries: statuses}, err
 }

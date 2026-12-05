@@ -25,16 +25,19 @@ func Handler(tenantID, token string, bind Bind, publish Publish, logger *slog.Lo
 	authorized := auth.Bearer(token)
 	// Each admitted request holds one slot until its response is sent.
 	inFlight := make(chan struct{}, maxInFlightRequests)
+
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !authorized(r) {
 			w.Header().Set("WWW-Authenticate", "Bearer")
 			httpapi.WriteError(w, http.StatusUnauthorized, "unauthorized", "Supply a valid bearer credential.")
 			return
 		}
+
 		if !httpapi.IsJSONRequest(r) {
 			httpapi.WriteError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", "Use application/json.")
 			return
 		}
+
 		select {
 		case inFlight <- struct{}{}:
 			defer func() { <-inFlight }()
@@ -54,6 +57,7 @@ func Handler(tenantID, token string, bind Bind, publish Publish, logger *slog.Lo
 			httpapi.WriteError(w, http.StatusBadRequest, "invalid_json", "The request body could not be read.")
 			return
 		}
+
 		record, rejection := event.Parse(body, tenantID, time.Now())
 		if rejection != nil {
 			status := http.StatusUnprocessableEntity
@@ -66,15 +70,18 @@ func Handler(tenantID, token string, bind Bind, publish Publish, logger *slog.Lo
 			httpapi.WriteError(w, status, rejection.Code, rejection.Message)
 			return
 		}
+
 		lookupContext, cancelLookup := context.WithTimeout(r.Context(), time.Second)
 		rejection, err = bind(lookupContext, &record)
 		cancelLookup()
+
 		if err != nil {
 			logger.Warn("pipeline configuration unavailable", "event_id", record.EventID, "error", err)
 			w.Header().Set("Retry-After", "1")
 			httpapi.WriteError(w, http.StatusServiceUnavailable, "catalog_unavailable", "Pipeline configuration could not be loaded.")
 			return
 		}
+
 		if rejection != nil {
 			httpapi.WriteError(w, http.StatusUnprocessableEntity, rejection.Code, rejection.Message)
 			return
@@ -82,12 +89,14 @@ func Handler(tenantID, token string, bind Bind, publish Publish, logger *slog.Lo
 
 		publishContext, cancelPublish := context.WithTimeout(r.Context(), ackTimeout)
 		defer cancelPublish()
+
 		if err := publish(publishContext, record); err != nil {
 			logger.Warn("Kafka acknowledgment unavailable", "event_id", record.EventID, "error", err)
 			w.Header().Set("Retry-After", "1")
 			httpapi.WriteError(w, http.StatusServiceUnavailable, "kafka_unavailable", "Acceptance could not be confirmed. Retry with the same event ID.")
 			return
 		}
+
 		httpapi.WriteJSON(w, http.StatusAccepted, struct {
 			EventID    string    `json:"event_id"`
 			AcceptedAt time.Time `json:"accepted_at"`

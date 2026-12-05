@@ -36,17 +36,21 @@ func (s Store) Bind(ctx context.Context, record *event.Record) (*event.Rejection
 		if err != nil {
 			return nil, err
 		}
+
 		if typeRegistered {
 			return &event.Rejection{Code: "unknown_schema_version", Message: "The schema version is not registered for this event type."}, nil
 		}
 		return &event.Rejection{Code: "unknown_event_type", Message: "The event type is not registered."}, nil
 	}
+
 	if err != nil {
 		return nil, err
 	}
+
 	if paused || binding.Version == 0 {
 		return &event.Rejection{Code: "pipeline_unavailable", Message: "This event type and schema version require an active pipeline."}, nil
 	}
+
 	return ValidateAndBind(record, binding)
 }
 
@@ -58,6 +62,7 @@ func ValidateAndBind(record *event.Record, binding event.Binding) (*event.Reject
 	if event.ValidatePayload(schema, record.Payload) != nil {
 		return &event.Rejection{Code: "invalid_payload", Message: "The payload does not match the registered schema."}, nil
 	}
+
 	record.Pipeline = &binding
 	return nil, nil
 }

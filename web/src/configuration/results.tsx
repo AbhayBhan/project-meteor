@@ -63,6 +63,7 @@ export function Results({
     const controller = new AbortController();
     setReadError('');
     const options = { signal: controller.signal };
+
     Promise.all([
       adminRequest<Outcome[] | null>(token, `${tenantPath}/failures`, options),
       adminRequest<Window[] | null>(
@@ -81,6 +82,7 @@ export function Results({
         if (!controller.signal.aborted)
           setReadError(error instanceof Error ? error.message : 'Could not load operational results.');
       });
+
     return () => controller.abort();
   }, [token, tenantPath, pipeline, refresh]);
 
@@ -90,10 +92,12 @@ export function Results({
       setSearchError('Enter an event UUID.');
       return;
     }
+
     setBusy(true);
     setReplayed(false);
     setInspected(id.trim());
     setHistory(null);
+
     try {
       setHistory(await adminRequest<History>(token, `${tenantPath}/events/${encodeURIComponent(id.trim())}`));
     } catch (error) {
@@ -106,6 +110,7 @@ export function Results({
   async function replay() {
     setBusy(true);
     setSearchError('');
+
     try {
       await adminRequest(token, `${tenantPath}/failures/${encodeURIComponent(inspected)}/replay`, {
         method: 'POST',
@@ -122,6 +127,7 @@ export function Results({
     event.preventDefault();
     void inspect(eventID);
   };
+
   return (
     <div className="results-stack">
       {readError && (

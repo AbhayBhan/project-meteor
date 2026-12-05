@@ -20,6 +20,7 @@ func TestCheckpointRecovery(t *testing.T) {
 	if dsn == "" {
 		t.Skip("set METEOR_TEST_DB to an isolated PostgreSQL instance")
 	}
+
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	defer cancel()
 	db, err := pgxpool.New(ctx, dsn)
@@ -31,10 +32,12 @@ func TestCheckpointRecovery(t *testing.T) {
 	if group == "" {
 		group = "checkpoint_" + time.Now().Format("150405000000000")
 	}
+
 	store := Store{DB: db, Group: group, Topic: "aggregation-test"}
 	if err := (catalog.Store{DB: db}).Initialize(ctx, group); err != nil {
 		t.Fatal(err)
 	}
+
 	start := time.Date(2026, 1, 1, 6, 0, 0, 0, time.UTC)
 	makeRecord := func(offset int64, id string, seconds int, value string) Record {
 		return Record{Partition: 0, Offset: offset, Sample: &pipeline.Sample{
@@ -66,6 +69,7 @@ func TestCheckpointRecovery(t *testing.T) {
 		} else if err := store.Apply(ctx, owners, []Record{second}); err != nil {
 			t.Fatal(err)
 		}
+
 		_, _ = os.Stdout.WriteString("checkpoint staged\n")
 		<-ctx.Done()
 		t.Fatal("test child was not killed")
@@ -94,6 +98,7 @@ func TestCheckpointRecovery(t *testing.T) {
 			}
 			t.Log(scanner.Text())
 		}
+
 		t.Fatalf("worker did not reach the %s-commit stage", mode)
 	}
 
@@ -102,10 +107,12 @@ func TestCheckpointRecovery(t *testing.T) {
 	if owners[0].NextOffset != -1 {
 		t.Fatalf("uncommitted checkpoint survived process death: %+v", owners[0])
 	}
+
 	windows, err := store.Windows(ctx, group, "payments")
 	if err != nil || len(windows) != 0 {
 		t.Fatalf("uncommitted windows survived process death: %+v, %v", windows, err)
 	}
+
 	if err := store.Apply(ctx, owners, []Record{first}); err != nil {
 		t.Fatal(err)
 	}
@@ -115,19 +122,23 @@ func TestCheckpointRecovery(t *testing.T) {
 	if replacement[0].NextOffset != 2 || replacement[0].Epoch <= owners[0].Epoch {
 		t.Fatalf("replacement did not restore committed progress and new epoch: %+v", replacement[0])
 	}
+
 	if err := store.Apply(ctx, owners, []Record{makeRecord(2, "c", 21, "1000")}); !errors.Is(err, ErrFenced) {
 		t.Fatalf("stale owner was able to write: %v", err)
 	}
+
 	duplicate := makeRecord(2, "b", 10, "7.50")
 	newer := makeRecord(3, "c", 110, "4")
 	late := makeRecord(4, "d", 15, "1000")
 	if err := store.Apply(ctx, replacement, []Record{first, second, duplicate, newer, late}); err != nil {
 		t.Fatal(err)
 	}
+
 	windows, err = store.Windows(ctx, group, "payments")
 	if err != nil || len(windows) != 4 {
 		t.Fatalf("unexpected windows: %+v, %v", windows, err)
 	}
+
 	for _, window := range windows {
 		if window.Start.Equal(start) && window.WindowSeconds == 60 {
 			if !window.Final || window.Count != 2 || window.Sum == nil || *window.Sum != "10.00" ||

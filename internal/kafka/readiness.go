@@ -15,13 +15,16 @@ func topicsReady(ctx context.Context, client *kgo.Client, topics ...string) erro
 	for _, topic := range topics {
 		request.Topics = append(request.Topics, kmsg.MetadataRequestTopic{Topic: &topic})
 	}
+
 	response, err := request.RequestWith(ctx, client)
 	if err != nil {
 		return err
 	}
+
 	if len(response.Topics) != len(topics) {
 		return errors.New("expected Kafka topic is missing")
 	}
+
 	for _, topic := range response.Topics {
 		if err := kerr.ErrorForCode(topic.ErrorCode); err != nil {
 			return err

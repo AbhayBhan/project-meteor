@@ -27,24 +27,29 @@ func TestExecute(t *testing.T) {
 			if tc.program != "" {
 				record.Pipeline = &event.Binding{ID: "messages", Version: 1, Schema: event.FixtureSchema(), Program: json.RawMessage(tc.program)}
 			}
+
 			raw, err := json.Marshal(record)
 			if err != nil {
 				t.Fatal(err)
 			}
+
 			source := Source{Topic: "incoming-events", Offset: 19}
 			output, failure := Execute(raw, source)
 			if failure.Code != tc.code || output.Outcome != tc.outcome || string(output.Payload) != tc.payload {
 				t.Fatalf("unexpected processing result: %+v, %+v", output, failure)
 			}
+
 			if tc.code != "" {
 				if failure.EventID != record.EventID || failure.Source != source {
 					t.Fatalf("failure lost traceability: %+v", failure)
 				}
 				return
 			}
+
 			if output.Source != source || output.OutputID == "" || (tc.outcome == "filtered" && len(output.Routes) != 0) {
 				t.Fatalf("unexpected metadata: %+v", output)
 			}
+
 			replay, _ := Execute(raw, Source{Topic: source.Topic, Offset: source.Offset + 1})
 			if replay.OutputID != output.OutputID {
 				t.Fatal("the same logical event and pipeline version changed output identity")

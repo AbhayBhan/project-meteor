@@ -14,6 +14,7 @@ def main():
     name = os.getenv("COMPOSE_PROJECT_NAME", "project-meteor")
     if name == "project-meteor":
         raise ValueError("Use a disposable Compose project because this test scales and restarts aggregation.")
+
     port = os.getenv("METEOR_DOCKER_API_PORT", "8080")
     tenant = os.getenv("METEOR_TENANT_ID", "tenant_example")
     admin = os.environ["METEOR_ADMIN_TOKEN"]
@@ -67,10 +68,12 @@ def main():
     wait(lambda: window() and window()["count"] == 1, "first durable window")
     initial = compose("logs", "--no-color", "aggregation")
     assert '"msg":"aggregation partition assigned"' in initial
+
     compose("up", "-d", "--no-deps", "--no-recreate", "--scale", "aggregation=2", "--wait", "--wait-timeout", "35", "aggregation")
     wait(lambda: 'aggregation-2' in compose("logs", "--no-color", "aggregation") and
          any('"epoch":2' in line and 'partition assigned' in line for line in compose("logs", "--no-color", "aggregation").splitlines()),
          "new assignment epoch")
+
     duplicate = send(10, 7.5)
     send(10, 7.5, duplicate)
     send(110, 4)
@@ -78,6 +81,7 @@ def main():
     result = wait(lambda: (row := window()) and row["final"] and row["late_events"] == 1 and row, "final aggregate")
     assert result["count"] == 2
     assert [Decimal(result[key]) for key in ("sum", "min", "max", "average")] == [Decimal("10"), Decimal("2.5"), Decimal("7.5"), Decimal("5")]
+
     compose("restart", "aggregation")
     wait(lambda: any('"epoch":3' in line and 'partition assigned' in line for line in compose("logs", "--no-color", "aggregation").splitlines()),
          "checkpoint restoration on restart")

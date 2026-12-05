@@ -61,6 +61,7 @@ func TestHTTPDelivery(t *testing.T) {
 			r.Header.Get("X-Meteor-Signature") != "sha256="+hex.EncodeToString(mac.Sum(nil)) {
 			t.Error("the destination received invalid identity or signing headers")
 		}
+
 		switch attempt.Add(1) {
 		case 1:
 			w.WriteHeader(503)
@@ -86,6 +87,7 @@ func TestHTTPDelivery(t *testing.T) {
 			t.Fatalf("attempt %d: got %+v, want %+v", i+1, got, expected)
 		}
 	}
+
 	for _, address := range []string{"127.0.0.1", "169.254.169.254", "10.0.0.1", "100.64.0.10", "::ffff:127.0.0.1", "fd00::1"} {
 		if publicIP(netip.MustParseAddr(address)) {
 			t.Fatalf("blocked address allowed: %s", address)
@@ -138,6 +140,7 @@ func TestDurableDelivery(t *testing.T) {
 	if dsn == "" {
 		t.Skip("set METEOR_TEST_DB to an isolated PostgreSQL database")
 	}
+
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	db, err := pgxpool.New(ctx, dsn)
@@ -149,6 +152,7 @@ func TestDurableDelivery(t *testing.T) {
 	if err := (catalog.Store{DB: db}).Initialize(ctx, tenant); err != nil {
 		t.Fatal(err)
 	}
+
 	store := Store{DB: db}
 	settings := Settings{Kind: "https", URL: "https://receiver.test/events", MaxAttempts: 2}
 	if err := settings.Validate(); err != nil {
@@ -157,6 +161,7 @@ func TestDurableDelivery(t *testing.T) {
 	if _, err := store.Put(ctx, tenant, "archive", settings); err != nil {
 		t.Fatal(err)
 	}
+
 	output := Processed{ProcessedAt: time.Now(), Output: pipeline.Output{
 		EventID: "019abce4-1a75-7ed2-a468-83dd6f2d537e", TenantID: tenant, OutputID: "output", Routes: []string{"archive", "unknown"}, Payload: []byte(`{"note":"hello"}`),
 	}}
@@ -165,6 +170,7 @@ func TestDurableDelivery(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+
 	var attempts atomic.Int32
 	forwarder := fakeHTTPS(t, func(w http.ResponseWriter, r *http.Request) {
 		if attempts.Add(1) == 1 {

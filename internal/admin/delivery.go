@@ -20,10 +20,12 @@ func (server Server) registerDeliveryRoutes(register registerRoute) {
 			writeDecodeError(w, err)
 			return errHandled
 		}
+
 		if err := settings.Validate(); err != nil {
 			httpapi.WriteError(w, http.StatusUnprocessableEntity, "invalid_destination", err.Error())
 			return errHandled
 		}
+
 		value, err := server.Deliveries.Put(r.Context(), r.PathValue("tenant"), r.PathValue("route"), settings)
 		return writeResult(w, value, err)
 	})
@@ -33,6 +35,7 @@ func (server Server) registerDeliveryRoutes(register registerRoute) {
 			httpapi.WriteError(w, http.StatusBadRequest, "invalid_event_id", "Supply a valid event UUID.")
 			return errHandled
 		}
+
 		value, err := server.Deliveries.Statuses(r.Context(), r.PathValue("tenant"), strings.ToLower(eventID))
 		return writeResult(w, value, err)
 	})

@@ -73,6 +73,7 @@ def sample(events, concurrency, port, token):
     elapsed = time.perf_counter() - started
     codes = Counter(status for status, _ in measured)
     latencies = [duration for status, duration in measured if status == 202]
+
     target = before + codes[202]
     while dbcount() < target:
         if time.perf_counter() - started > 60:
@@ -92,12 +93,15 @@ def main():
     parser.add_argument("--events", type=int, default=600)
     parser.add_argument("--concurrency", type=int, nargs="+", default=[8, 32])
     args = parser.parse_args()
+
     if os.getenv("COMPOSE_PROJECT_NAME", "project-meteor") == "project-meteor":
         raise ValueError("Use tests/disposable.py for the benchmark.")
     if not 1 <= args.events <= 10000 or any(not 1 <= value <= 64 for value in args.concurrency):
         raise ValueError("Use 1 to 10000 events and concurrency from 1 to 64.")
+
     print(json.dumps({"host": platform.platform(), "host_logical_cpus": os.cpu_count(), "docker": json.loads(subprocess.check_output(
         ["docker", "info", "--format", '{"cpus":{{.NCPU}},"memory_bytes":{{.MemTotal}}}'], text=True))}), flush=True)
+
     for concurrency in args.concurrency:
         result = sample(args.events, concurrency, int(os.environ["METEOR_DOCKER_API_PORT"]), os.environ["METEOR_INGEST_TOKEN"])
         print(json.dumps(result), flush=True)

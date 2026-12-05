@@ -31,9 +31,11 @@ func handler(t *testing.T, publisher Publish) http.Handler {
 		if record.EventType != "message.received" {
 			return &event.Rejection{Code: "unknown_event_type"}, nil
 		}
+
 		if record.SchemaVersion != 1 {
 			return &event.Rejection{Code: "unknown_schema_version"}, nil
 		}
+
 		return catalog.ValidateAndBind(record, event.Binding{ID: "messages", Version: 1, Schema: event.FixtureSchema()})
 	}
 	return Handler("tenant_example", token, bind, publisher, slog.New(slog.NewTextHandler(io.Discard, nil)), time.Second)
@@ -80,11 +82,13 @@ func TestIngestWaitsForAcknowledgment(t *testing.T) {
 			case <-time.After(time.Second):
 				t.Fatal("request did not publish")
 			}
+
 			select {
 			case response := <-done:
 				t.Fatalf("HTTP %d before Kafka acknowledgment", response.Code)
 			case <-time.After(50 * time.Millisecond):
 			}
+
 			ack <- tc.ack
 			select {
 			case response := <-done:
@@ -130,9 +134,11 @@ func TestRejectedEventsDoNotPublish(t *testing.T) {
 			}
 		})
 	}
+
 	if response := send(h, body, "", "application/json"); response.Code != http.StatusUnauthorized {
 		t.Fatalf("expected 401, got %d", response.Code)
 	}
+
 	if response := send(h, body, "Bearer "+token, "text/plain"); response.Code != http.StatusUnsupportedMediaType {
 		t.Fatalf("expected 415, got %d", response.Code)
 	}
@@ -164,6 +170,7 @@ func TestIngressBackpressure(t *testing.T) {
 			completed <- send(h, example(), "Bearer "+token, "application/json").Code
 		}()
 	}
+
 	deadline := time.After(time.Second)
 	for range slots {
 		select {
@@ -174,6 +181,7 @@ func TestIngressBackpressure(t *testing.T) {
 			t.Fatal("test requests did not fill the admission slots")
 		}
 	}
+
 	response := send(h, example(), "Bearer "+token, "application/json")
 	if response.Code != http.StatusTooManyRequests || response.Header().Get("Retry-After") == "" {
 		t.Fatalf("expected a bounded 429 response, got %d %s", response.Code, response.Body)

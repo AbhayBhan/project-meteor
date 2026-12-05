@@ -29,6 +29,7 @@ export function Destinations({
   const [selected, setSelected] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+
   const active = entries?.find((entry) => entry.route === selected);
 
   useEffect(() => {
@@ -43,6 +44,7 @@ export function Destinations({
         if (!controller.signal.aborted)
           setError(reason instanceof Error ? reason.message : 'Destinations could not be loaded.');
       });
+
     return () => controller.abort();
   }, [tenantPath, token]);
 
@@ -53,6 +55,7 @@ export function Destinations({
       </p>
     );
   if (!entries) return <p role="status">Loading destinations…</p>;
+
   return (
     <div className="catalog-grid">
       <section className="panel catalog-list" aria-label="Delivery destinations">
@@ -146,6 +149,7 @@ function DestinationForm({
       setError('Enter a valid lowercase route name.');
       return;
     }
+
     const settings: Settings = {
       kind,
       disabled: data.has('disabled'),
@@ -160,8 +164,10 @@ function DestinationForm({
       settings.function_arn = get('function');
       settings.invocation_mode = get('mode') === 'RequestResponse' ? 'RequestResponse' : 'Event';
     }
+
     setBusy(true);
     setError('');
+
     try {
       onSave(
         await adminRequest<Destination>(token, `${tenantPath}/destinations/${encodeURIComponent(route)}`, {

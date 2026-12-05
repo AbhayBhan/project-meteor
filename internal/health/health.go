@@ -26,6 +26,7 @@ func Endpoint(probe Probe) http.HandlerFunc {
 		if probe != nil && probe(ctx) != nil {
 			status, code = unavailable, http.StatusServiceUnavailable
 		}
+
 		httpapi.WriteJSON(w, code, map[string]string{"status": status})
 	}
 }
@@ -39,6 +40,7 @@ func WorkerProbe(addr string) Probe {
 		if err != nil {
 			return err
 		}
+
 		response, err := client.Do(request)
 		if err != nil {
 			return err

@@ -39,6 +39,7 @@ func NewProcessor(config ProcessorConfig) (*Processor, error) {
 		}
 		seenTopics[topic] = true
 	}
+
 	processor := &Processor{config: config}
 	clearAssignment := func(context.Context, *kgo.Client, map[string][]int32) { processor.hasAssignment.Store(false) }
 	session, err := kgo.NewGroupTransactSession(
@@ -67,6 +68,7 @@ func NewProcessor(config ProcessorConfig) (*Processor, error) {
 	if err != nil {
 		return nil, err
 	}
+
 	processor.session = session
 	return processor, nil
 }
@@ -77,6 +79,7 @@ func (p *Processor) Ready(ctx context.Context) error {
 	if !p.hasAssignment.Load() {
 		return errors.New("processor is awaiting an assigned input partition")
 	}
+
 	topics := []string{p.config.InputTopic, p.config.ProcessedTopic, p.config.FailedTopic}
 	if p.config.AggregationTopic != "" {
 		topics = append(topics, p.config.AggregationTopic)
@@ -113,10 +116,12 @@ func (p *Processor) publishBatch(ctx context.Context, records []*kgo.Record) ([]
 			}
 			value = failure
 		}
+
 		encoded, err := json.Marshal(value)
 		if err != nil {
 			return nil, fmt.Errorf("encode processing outcome: %w", err)
 		}
+
 		batch = append(batch, &kgo.Record{Topic: topic, Key: []byte(key), Value: encoded, Headers: headers})
 		results = append(results, stagedRecord{eventID: eventID, outcome: outcome, source: source})
 		if output.Sample != nil {
@@ -136,6 +141,7 @@ func (p *Processor) publishBatch(ctx context.Context, records []*kgo.Record) ([]
 			batch = append(batch, &kgo.Record{Topic: p.config.FailedTopic, Key: []byte(key), Value: data, Headers: headers})
 		}
 	}
+
 	return results, p.session.ProduceSync(ctx, batch...).FirstErr()
 }
 
@@ -148,15 +154,18 @@ func (p *Processor) Run(ctx context.Context, logger *slog.Logger) error {
 		if failures := fetched.Errors(); len(failures) > 0 {
 			logger.Warn("Kafka fetch failed", "error", failures[0].Err)
 		}
+
 		if fetched.NumRecords() == 0 {
 			if !pausePolling(ctx) {
 				return nil
 			}
 			continue
 		}
+
 		if err := p.session.Begin(); err != nil {
 			return fmt.Errorf("begin Kafka transaction: %w", err)
 		}
+
 		produceCtx, cancelProduce := context.WithTimeout(ctx, 5*time.Second)
 		results, produceErr := p.publishBatch(produceCtx, fetched.Records())
 		cancelProduce()
@@ -171,6 +180,7 @@ func (p *Processor) Run(ctx context.Context, logger *slog.Logger) error {
 			// same transactional ID fences the old session and resumes at broker offsets.
 			return fmt.Errorf("end Kafka transaction: %w", err)
 		}
+
 		if !committed {
 			p.hasAssignment.Store(false)
 			if ctx.Err() != nil {
@@ -178,6 +188,7 @@ func (p *Processor) Run(ctx context.Context, logger *slog.Logger) error {
 			}
 			return errors.Join(errors.New("processing transaction aborted; reopen from committed broker offsets"), produceErr)
 		}
+
 		for _, result := range results {
 			logger.Info("processing outcome committed", "event_id", result.eventID, "outcome", result.outcome,
 				"topic", result.source.Topic, "partition", result.source.Partition, "offset", result.source.Offset)

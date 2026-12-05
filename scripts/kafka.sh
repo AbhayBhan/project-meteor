@@ -4,6 +4,7 @@ set -eu
 : "${KAFKA_HOME:?Set KAFKA_HOME to the Apache Kafka binary distribution}"
 broker=${METEOR_KAFKA_BROKER:-127.0.0.1:9092}
 controller_port=${METEOR_KAFKA_CONTROLLER_PORT:-9093}
+
 case "$broker" in
     127.0.0.1:*) broker_port=${broker#127.0.0.1:} ;;
     *) echo 'The native Kafka broker must bind to 127.0.0.1.' >&2; exit 1 ;;
@@ -46,4 +47,5 @@ fi
 
 export LOG_DIR="$state/logs"
 export KAFKA_HEAP_OPTS="${KAFKA_HEAP_OPTS:--Xms256m -Xmx512m}"
+
 exec "$KAFKA_HOME/bin/kafka-server-start.sh" "$config"

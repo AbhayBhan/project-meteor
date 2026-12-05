@@ -20,6 +20,7 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	kafkaSettings := config.KafkaFromEnv()
 	inputTopic := kafkaSettings.InputTopic
 	mode := config.Env("METEOR_WORKER_MODE", "process")
+
 	switch mode {
 	case "observe":
 		group := config.Env("METEOR_WORKER_GROUP", "meteor-observer-v1")
@@ -32,6 +33,7 @@ func run(ctx context.Context, logger *slog.Logger) error {
 			observer.Run(ctx, logger)
 			return nil
 		})
+
 	case "process":
 		processor, err := kafka.NewProcessor(kafka.ProcessorConfig{
 			Broker:           kafkaSettings.Broker,

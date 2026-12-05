@@ -27,6 +27,7 @@ func HTTPSURL(value string) (*url.URL, error) {
 		u.ForceQuery || u.Fragment != "" || (u.Port() != "" && u.Port() != "443") {
 		return nil, errors.New("use an HTTPS URL on port 443 without credentials, a query, or a fragment")
 	}
+
 	return u, nil
 }
 
@@ -37,9 +38,11 @@ func (s *Settings) Validate() error {
 	if s.MaxAttempts == 0 {
 		s.MaxAttempts = 5
 	}
+
 	if s.TimeoutSeconds < 1 || s.TimeoutSeconds > 10 || s.MaxAttempts < 1 || s.MaxAttempts > 10 {
 		return errors.New("timeout_seconds and max_attempts must each be between 1 and 10")
 	}
+
 	switch s.Kind {
 	case "https":
 		if _, err := HTTPSURL(s.URL); err != nil {
@@ -48,6 +51,7 @@ func (s *Settings) Validate() error {
 		if s.Method == "" {
 			s.Method = "POST"
 		}
+
 		if (s.Method != "POST" && s.Method != "PUT") || s.FunctionARN != "" || s.InvocationMode != "" ||
 			(s.SigningKeyEnv != "" && !secretRef.MatchString(s.SigningKeyEnv)) {
 			return errors.New("HTTPS accepts POST or PUT and an optional METEOR_DESTINATION_SECRET_ environment reference")
@@ -56,6 +60,7 @@ func (s *Settings) Validate() error {
 		if s.InvocationMode == "" {
 			s.InvocationMode = "Event"
 		}
+
 		if !lambdaARN.MatchString(s.FunctionARN) || (s.InvocationMode != "Event" && s.InvocationMode != "RequestResponse") ||
 			s.URL != "" || s.Method != "" || s.SigningKeyEnv != "" {
 			return errors.New("Lambda requires a function ARN and an Event or RequestResponse invocation mode")
