@@ -352,11 +352,13 @@ h3 { font-size: 0.97rem; font-weight: 700; }
   background: var(--surface);
 }
 
-.demo-step > div { display: grid; gap: 0.25rem; }
+.demo-step > div { flex: 1; min-width: 0; display: grid; gap: 0.25rem; }
 .demo-step strong { font-size: 0.825rem; }
-.demo-step div span { color: var(--muted); font-size: 0.775rem; }
+.demo-step div span { color: var(--muted); font-size: 0.775rem; font-variant-numeric: tabular-nums; }
+.demo-step progress { width: 100%; height: 0.35rem; accent-color: var(--brand-blue); }
 .demo-step[data-state='active'] { border-color: #92b4ff; }
 .demo-step[data-state='done'] .icon-tile { color: var(--teal-ink); background: var(--teal-wash); }
+.demo-step[data-state='done'] progress { accent-color: var(--teal-ink); }
 .demo-step[data-state='failed'] .icon-tile { color: var(--danger); background: var(--danger-wash); }
 
 .demo-receipt {

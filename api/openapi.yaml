@@ -55,18 +55,33 @@ paths:
           $ref: '#/components/responses/Error'
   /api/v1/demo/availability:
     get:
-      summary: Discover the opt-in public demo
+      summary: Discover the public demo burst profile
       responses:
-        '204': {description: Public demo enabled.}
+        '200':
+          description: Public demo enabled.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [events_per_run, target_events_per_second]
+                properties:
+                  events_per_run: {type: integer, minimum: 1}
+                  target_events_per_second: {type: integer, minimum: 1}
         '404': {description: Public demo disabled.}
-  /api/v1/demo/runs/{event}:
-    parameters: [{$ref: '#/components/parameters/EventID'}]
+  /api/v1/demo/bursts/{run}:
+    parameters:
+      - {name: run, in: path, required: true, schema: {type: string, format: uuid}}
     put:
-      summary: Submit a fixed synthetic order to the demo pipeline
-      description: Send an empty body and retry ambiguous acceptance using the same UUID. Receipts last two minutes and are kept in the API process.
+      summary: Start a bounded burst of synthetic orders
+      description: Send an empty body. Reuse the same UUID to retrieve the existing receipt within its five-minute process-local lifetime.
       responses:
-        '202':
-          description: Kafka acknowledged the event.
+        '201':
+          description: Burst started. Check the receipt for confirmed Kafka acknowledgments.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DemoReceipt'}
+        '200':
+          description: Existing run receipt.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/DemoReceipt'}
@@ -76,9 +91,8 @@ paths:
           description: Demo admission budget or cooldown reached.
           headers:
             Retry-After: {schema: {type: integer, minimum: 1}}
-        '503': {$ref: '#/components/responses/Error'}
     get:
-      summary: Read durable progress for an acknowledged demo event
+      summary: Read confirmed admission, outcome, and checkpoint counts for a demo burst
       responses:
         '200':
           description: Demo event progress.
@@ -375,27 +389,19 @@ components:
   schemas:
     DemoReceipt:
       type: object
-      required: [event_id, accepted_at, checkpointed]
+      required: [run_id, state, total, attempted, acknowledged, indexed, checkpointed, failed, started_at]
       properties:
-        event_id: {type: string, format: uuid}
-        accepted_at: {type: string, format: date-time}
-        checkpointed: {type: boolean, description: PostgreSQL has committed the aggregation sample.}
-        outcome:
-          type: object
-          required: [kind, source, observed_at]
-          properties:
-            kind: {type: string, enum: [processed, filtered, failed]}
-            error_code: {type: string}
-            pipeline_id: {$ref: '#/components/schemas/CatalogID'}
-            pipeline_version: {type: integer, minimum: 1}
-            observed_at: {type: string, format: date-time}
-            source:
-              type: object
-              required: [topic, partition, offset]
-              properties:
-                topic: {type: string}
-                partition: {type: integer, minimum: 0}
-                offset: {type: integer, minimum: 0}
+        run_id: {type: string, format: uuid}
+        state: {type: string, enum: [sending, draining, complete, incomplete]}
+        total: {type: integer, minimum: 1}
+        attempted: {type: integer, minimum: 0}
+        acknowledged: {type: integer, minimum: 0, description: Producer acknowledgments confirmed by Kafka.}
+        indexed: {type: integer, minimum: 0, description: Distinct event IDs with an indexed outcome.}
+        checkpointed: {type: integer, minimum: 0, description: Distinct events with a durable aggregation sample.}
+        failed: {type: integer, minimum: 0, description: Events with an indexed failure or filter outcome and no checkpoint.}
+        started_at: {type: string, format: date-time}
+        sending_ended_at: {type: string, format: date-time}
+        settled_at: {type: string, format: date-time}
     Event:
       type: object
       additionalProperties: false

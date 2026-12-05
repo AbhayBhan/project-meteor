@@ -100,12 +100,18 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	activity := &health.IngressActivity{}
 	mux.Handle("POST /api/v1/events", telemetry.Ingress(activity.Observe(ingress.Handler(tenant, token, store.Bind, producer.Publish, logger, kafka.AckTimeout))))
 	if demoEnabled {
+		demoProducer, err := kafka.NewProducer(kafkaSettings.Broker, kafkaSettings.InputTopic)
+		if err != nil {
+			return err
+		}
+		defer demoProducer.Client.Close()
 		demoServer := &demo.Server{
-			Bind: store.Bind, Publish: producer.Publish, Outcomes: deliveries.Outcomes,
-			Checkpointed: aggregates.SampleCheckpointed, Accepted: activity.RecordAccepted,
+			Bind: store.Bind, Publish: demoProducer.Publish, Accepted: activity.RecordAccepted,
+			Store:  demo.Store{DB: db, AggregationGroup: kafkaSettings.AggregationGroup},
 			Logger: logger, AckTimeout: kafka.AckTimeout,
 		}
-		demoServer.Register(mux)
+		demoServer.Register(ctx, mux)
+		defer demoServer.Wait()
 	}
 	mux.HandleFunc("GET /api/v1/health/live", health.Endpoint(nil))
 	mux.HandleFunc("GET /api/v1/health/ready", health.Endpoint(func(ctx context.Context) error {

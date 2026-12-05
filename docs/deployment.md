@@ -15,7 +15,7 @@ A public demo and development host for the full Compose stack, including the obs
 
 ## What is public
 
-[Caddy](../deploy/azure/Caddyfile) holds the Let's Encrypt certificate and forwards to the dashboard's Nginx. Anyone with the URL sees the dashboard and can send a fixed synthetic event from **Overview**. The Azure overlay enables this rate-limited demo by default. Set `METEOR_DEMO_ENABLED=false` in the host `.env` to disable it. Configuration and Results require the administrator or the read-only viewer token. Share the viewer token for read-only access. General event ingestion (`/api/v1/events`), Prometheus, Kafka, and PostgreSQL are available over SSH.
+[Caddy](../deploy/azure/Caddyfile) holds the Let's Encrypt certificate and forwards to the dashboard's Nginx. Anyone with the URL sees the dashboard and can start a bounded synthetic burst from **Overview**. The Azure overlay enables this rate-limited demo by default. Set `METEOR_DEMO_ENABLED=false` in the host `.env` to disable it. Configuration and Results require the administrator or the read-only viewer token. Share the viewer token for read-only access. General event ingestion (`/api/v1/events`), Prometheus, Kafka, and PostgreSQL are available over SSH.
 
 Print the host's tokens:
 

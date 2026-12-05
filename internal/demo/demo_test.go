@@ -3,7 +3,6 @@ package demo
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -12,18 +11,20 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"projectmeteor/internal/catalog"
-	"projectmeteor/internal/delivery"
 	"projectmeteor/internal/event"
 	"projectmeteor/internal/pipeline"
 )
 
-const demoPath = "/api/v1/demo/runs/019abce4-1a75-7ed2-a468-83dd6f2d537e"
+const demoPath = "/api/v1/demo/bursts/019abce4-1a75-7ed2-a468-83dd6f2d537e"
 
-func TestDemoReceiptFollowsDurableMilestones(t *testing.T) {
-	var records []event.Record
-	var accepted, outcomeReads int
-	var completed, checkpointed bool
+func TestBurstDeduplicatesStartsAndStopsOnPartialAcknowledgment(t *testing.T) {
+	release := make(chan struct{})
+	records := make(chan event.Record, batchSize)
+	failedID := uuid.NewSHA1(uuid.MustParse(demoPath[len("/api/v1/demo/bursts/"):]), []byte("0")).String()
+	var counted int
 	server := &Server{
 		Bind: func(_ context.Context, record *event.Record) (*event.Rejection, error) {
 			return catalog.ValidateAndBind(record, event.Binding{
@@ -31,36 +32,18 @@ func TestDemoReceiptFollowsDurableMilestones(t *testing.T) {
 			})
 		},
 		Publish: func(_ context.Context, record event.Record) error {
-			records = append(records, record)
-			if len(records) == 1 {
+			<-release
+			records <- record
+			if record.EventID == failedID {
 				return context.DeadlineExceeded
 			}
 			return nil
 		},
-		Outcomes: func(_ context.Context, tenant, id string) ([]delivery.Outcome, error) {
-			outcomeReads++
-			if tenant != TenantID || id != records[0].EventID {
-				t.Fatal("status lookup escaped the demo receipt scope")
-			}
-			if !completed {
-				return nil, nil
-			}
-			return []delivery.Outcome{{
-				Kind: "processed", PipelineID: pipelineID, PipelineVersion: 1, OutputID: "demo-output",
-				Source: pipeline.Source{Topic: "incoming-events", Partition: 0, Offset: 7},
-			}}, nil
-		},
-		Checkpointed: func(_ context.Context, tenant, outputID string) (bool, error) {
-			if tenant != TenantID || outputID != "demo-output" {
-				t.Fatal("checkpoint lookup escaped the demo receipt scope")
-			}
-			return checkpointed, nil
-		},
-		Accepted: func() { accepted++ }, AckTimeout: time.Second,
+		Accepted: func(n int) { counted += n }, AckTimeout: time.Second,
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 	}
 	mux := http.NewServeMux()
-	server.Register(mux)
+	server.Register(t.Context(), mux)
 	call := func(method, path string, body io.Reader, want int) *httptest.ResponseRecorder {
 		t.Helper()
 		response := httptest.NewRecorder()
@@ -81,56 +64,87 @@ func TestDemoReceiptFollowsDurableMilestones(t *testing.T) {
 
 	call(http.MethodPut, demoPath, strings.NewReader(`{"tenant_id":"other"}`), http.StatusBadRequest)
 	call(http.MethodGet, demoPath, nil, http.StatusNotFound)
-	call(http.MethodPut, demoPath, nil, http.StatusServiceUnavailable)
-	call(http.MethodGet, demoPath, nil, http.StatusNotFound)
-	call(http.MethodPut, demoPath, nil, http.StatusTooManyRequests)
-	if accepted != 0 || outcomeReads != 0 || len(records) != 1 {
-		t.Fatal("an unacknowledged or invalid demo ran again or became visible")
+	started := readReceipt(call(http.MethodPut, demoPath, nil, http.StatusCreated))
+	if started.State != "sending" || started.Acknowledged != 0 {
+		t.Fatal("creating a run reported Kafka acknowledgments")
 	}
+	reused := readReceipt(call(http.MethodPut, demoPath, nil, http.StatusOK))
+	if reused.RunID != started.RunID || !reused.StartedAt.Equal(started.StartedAt) {
+		t.Fatal("duplicate request changed the active run")
+	}
+	other := "/api/v1/demo/bursts/" + uuid.NewString()
+	call(http.MethodPut, other, nil, http.StatusTooManyRequests)
+	close(release)
+	server.Wait()
 
-	server.nextAdmission = time.Time{}
-	first := readReceipt(call(http.MethodPut, demoPath, nil, http.StatusAccepted))
-	retry := readReceipt(call(http.MethodPut, demoPath, nil, http.StatusAccepted))
-	if len(records) != 2 || accepted != 1 || retry.AcceptedAt != first.AcceptedAt || first.AcceptedAt.IsZero() {
-		t.Fatal("an acknowledged receipt was republished or counted more than once")
+	result := readReceipt(call(http.MethodPut, demoPath, nil, http.StatusOK))
+	if result.Attempted != batchSize || result.Acknowledged != batchSize-1 ||
+		counted != result.Acknowledged || result.State != "draining" || result.SettledAt != nil {
+		t.Fatalf("unexpected receipt after partial acknowledgment: %+v", result)
 	}
-	if records[0].EventID != records[1].EventID || records[0].EventTime != records[1].EventTime ||
-		records[0].TenantID != TenantID || records[0].EventType != eventType {
-		t.Fatal("ambiguous retry changed the fixed demo event identity")
+	close(records)
+	ids := make(map[string]bool)
+	for record := range records {
+		if ids[record.EventID] || record.TenantID != TenantID || !record.EventTime.Equal(started.StartedAt) {
+			t.Fatal("demo event has a duplicate identity, wrong tenant, or wrong timestamp")
+		}
+		ids[record.EventID] = true
+		raw, err := json.Marshal(record)
+		if err != nil {
+			t.Fatal(err)
+		}
+		output, failure := pipeline.Execute(raw, pipeline.Source{})
+		if failure.Code != "" || output.Sample == nil || len(output.Routes) != 0 {
+			t.Fatalf("demo must aggregate without external routes, got failure %q", failure.Code)
+		}
 	}
-	raw, err := json.Marshal(records[1])
-	if err != nil {
-		t.Fatal(err)
+	if len(ids) != batchSize || !ids[failedID] {
+		t.Fatal("partial acknowledgment did not stop after one batch of stable event IDs")
 	}
-	output, failure := pipeline.Execute(raw, pipeline.Source{})
-	if failure.Code != "" || output.Sample == nil || len(output.Routes) != 0 {
-		t.Fatalf("demo must generate an aggregate sample without external routes, got failure %q", failure.Code)
-	}
-
-	pending := readReceipt(call(http.MethodGet, demoPath, nil, http.StatusOK))
-	if pending.Outcome != nil || pending.Checkpointed {
-		t.Fatal("an acknowledgment was reported as completed processing")
-	}
-	call(http.MethodGet, demoPath, nil, http.StatusOK)
-	if outcomeReads != 1 {
-		t.Fatal("rapid polls bypassed the lookup cooldown")
-	}
-	current := server.runs[first.EventID]
-	completed, current.nextLookup = true, time.Time{}
-	indexed := readReceipt(call(http.MethodGet, demoPath, nil, http.StatusOK))
-	if indexed.Outcome == nil || indexed.Outcome.Source.Offset != 7 || indexed.Checkpointed {
-		t.Fatal("indexed outcome and aggregation checkpoint were conflated")
-	}
-	checkpointed, current.nextLookup = true, time.Time{}
-	final := readReceipt(call(http.MethodGet, demoPath, nil, http.StatusOK))
-	if !final.Checkpointed {
-		t.Fatal("completed aggregation was not reported")
-	}
-	current.createdAt = time.Now().Add(-receiptTTL)
-	call(http.MethodGet, demoPath, nil, http.StatusNotFound)
 }
 
-func TestDemoNeverPublishesExternalRoutes(t *testing.T) {
+func TestReceiptSeparatesAcknowledgmentAndCheckpoint(t *testing.T) {
+	now := time.Now().UTC()
+	result := receipt{
+		State: "draining", Total: eventsPerRun, Attempted: eventsPerRun, Acknowledged: eventsPerRun,
+		SendingEndedAt: &now, progress: progress{Indexed: eventsPerRun, Checkpointed: eventsPerRun - 1},
+	}
+	result.settle(now)
+	if result.State != "draining" {
+		t.Fatal("an indexed event was reported as checkpointed")
+	}
+	result.Checkpointed++
+	result.settle(now)
+	if result.State != "complete" || result.SettledAt == nil {
+		t.Fatal("a fully checkpointed run was not completed")
+	}
+
+	partial := receipt{State: "draining", Total: eventsPerRun, Attempted: batchSize, SendingEndedAt: &now}
+	partial.settle(now.Add(drainTimeout))
+	if partial.State != "incomplete" || partial.SettledAt == nil {
+		t.Fatal("a stalled partial run never settled")
+	}
+}
+
+func TestBurstStartBudget(t *testing.T) {
+	server := Server{runs: make(map[string]*run)}
+	now := time.Now()
+	for range runsPerHour {
+		if current, _, retry := server.reserve(uuid.New(), now); current == nil || retry != 0 {
+			t.Fatalf("unexpected refusal with hourly capacity: %s", retry)
+		}
+		server.sending = false
+		if current, _, retry := server.reserve(uuid.New(), now); current != nil || retry <= 0 {
+			t.Fatal("cooldown or budget did not block a second immediate start")
+		}
+		now = now.Add(admissionGap)
+	}
+	if current, _, retry := server.reserve(uuid.New(), now); current != nil || retry < 30*time.Minute {
+		t.Fatal("hourly run cap did not apply")
+	}
+}
+
+func TestDemoRejectsExternalRoutesBeforeSending(t *testing.T) {
 	server := Server{
 		Bind: func(_ context.Context, record *event.Record) (*event.Rejection, error) {
 			record.Pipeline = &event.Binding{ID: pipelineID, Version: 1, Program: json.RawMessage(
@@ -138,12 +152,8 @@ func TestDemoNeverPublishesExternalRoutes(t *testing.T) {
 			)}
 			return nil, nil
 		},
-		Publish: func(_ context.Context, _ event.Record) error {
-			t.Fatal("demo published a record that could create an outbound delivery")
-			return errors.New("unexpected publish")
-		},
 	}
-	if err := server.publish(context.Background(), &event.Record{}); err == nil {
+	if err := server.bind(t.Context(), &event.Record{}); err == nil {
 		t.Fatal("unsafe binding was accepted")
 	}
 }
