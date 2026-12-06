@@ -236,3 +236,7 @@ make smoke
 To stop a native run, use Ctrl+C for Kafka, the Go services, and the dashboard. Stop the native database with `pg_ctl -D .local/postgres -w stop`. The data directories remain under `.local/` for subsequent starts.
 
 See the [architecture and milestone checklist](docs/architecture.md), [OpenAPI contract](api/openapi.yaml), [single-host durability decision](docs/decisions/0001-single-host-durability.md), and [Azure demo host](docs/deployment.md).
+
+## License
+
+Project Meteor is licensed under the [Apache License 2.0](LICENSE).
