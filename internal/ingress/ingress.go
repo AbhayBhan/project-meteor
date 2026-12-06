@@ -75,19 +75,20 @@ func Handler(tenantID, token string, bind Bind, publish Publish, logger *slog.Lo
 			return
 		}
 
-		lookupContext, cancelLookup := context.WithTimeout(r.Context(), time.Second)
-		rejection, err = bind(lookupContext, &record)
-		cancelLookup()
+		// Attach the published snapshot before publishing so replay uses the same schema and program.
+		bindContext, cancelBind := context.WithTimeout(r.Context(), time.Second)
+		bindingRejection, bindErr := bind(bindContext, &record)
+		cancelBind()
 
-		if err != nil {
-			logger.Warn("pipeline configuration unavailable", "event_id", record.EventID, "error", err)
+		if bindErr != nil {
+			logger.Warn("pipeline configuration unavailable", "event_id", record.EventID, "error", bindErr)
 			w.Header().Set("Retry-After", "1")
 			httpapi.WriteError(w, http.StatusServiceUnavailable, "catalog_unavailable", "Pipeline configuration could not be loaded.")
 			return
 		}
 
-		if rejection != nil {
-			httpapi.WriteError(w, http.StatusUnprocessableEntity, rejection.Code, rejection.Message)
+		if bindingRejection != nil {
+			httpapi.WriteError(w, http.StatusUnprocessableEntity, bindingRejection.Code, bindingRejection.Message)
 			return
 		}
 

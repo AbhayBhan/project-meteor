@@ -173,9 +173,10 @@ func (p *Processor) Run(ctx context.Context, logger *slog.Logger) error {
 		cancelProduce()
 		// A signal must allow time to close the transaction even after polling stops.
 		endCtx, cancelEnd := context.WithTimeout(context.WithoutCancel(ctx), 8*time.Second)
-		commit := kgo.TransactionEndTry(produceErr == nil && ctx.Err() == nil)
-		// End commits the published records and source offsets together.
-		committed, err := p.session.End(endCtx, commit)
+		tryCommit := kgo.TransactionEndTry(produceErr == nil && ctx.Err() == nil)
+		// Produce acknowledgments only stage the results. A commit makes them visible
+		// to read_committed consumers and advances the group's source offsets together.
+		committed, err := p.session.End(endCtx, tryCommit)
 		cancelEnd()
 		if err != nil {
 			// A failed End can leave producer state unresolved. A fresh process with the
